@@ -117,6 +117,8 @@ fn add(s: &mut Session, p: Params<'_>) -> Done {
     if let Some(c) = name.get_mut(0..1) {
         c.make_ascii_uppercase();
     }
+    let name = s.called(&name);
+    let d = data(s)?;
     d.modifiers.push(Entry {
         name,
         enabled: true,

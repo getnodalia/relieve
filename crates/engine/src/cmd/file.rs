@@ -5,7 +5,7 @@ use super::{edit, Command, Needs};
 use crate::params::Params;
 use crate::{Done, EngineError, Session};
 use relieve_io::{ExportOptions, ImportOptions};
-use relieve_scene::{ObjectId, Scene, EXTENSION};
+use relieve_scene::{ObjectId, ObjectKind, Scene, EXTENSION};
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -107,7 +107,7 @@ fn guard(s: &Session, p: Params<'_>) -> Result<(), EngineError> {
 
 fn new(s: &mut Session, p: Params<'_>) -> Done {
     guard(s, p)?;
-    let scene = match p.text("start")?.unwrap_or("cube") {
+    let mut scene = match p.text("start")?.unwrap_or("cube") {
         "empty" => Scene::new(),
         "cube" => crate::starting(),
         name => crate::sample(name).ok_or_else(|| {
@@ -117,6 +117,17 @@ fn new(s: &mut Session, p: Params<'_>) -> Done {
             ))
         })?,
     };
+    for m in &mut scene.materials {
+        m.name = s.called(&m.name);
+    }
+    for o in &mut scene.objects {
+        o.name = s.called(&o.name);
+        if let ObjectKind::Mesh(d) = &mut o.kind {
+            for m in &mut d.modifiers {
+                m.name = s.called(&m.name);
+            }
+        }
+    }
     s.replace(scene, None);
     Ok(json!({ "objects": s.scene().objects.len() }))
 }

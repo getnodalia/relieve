@@ -89,6 +89,15 @@ fn byte(v: f32) -> u8 {
     (s * 255.0 + 0.5) as u8
 }
 
+/// A picture of eight-bit red, green, blue and alpha as a PNG file.
+pub fn encode_rgba(width: u32, height: u32, rgba: Vec<u8>) -> Result<Vec<u8>, String> {
+    let img = image::RgbaImage::from_raw(width, height, rgba).ok_or("the picture has no size")?;
+    let mut out = Cursor::new(Vec::new());
+    img.write_to(&mut out, image::ImageFormat::Png)
+        .map_err(|e| e.to_string())?;
+    Ok(out.into_inner())
+}
+
 /// The finished picture as a PNG.
 pub fn encode_png(film: &Film, s: &RenderSettings) -> Result<Vec<u8>, String> {
     let img = image::RgbaImage::from_raw(film.width, film.height, film.pixels(s))

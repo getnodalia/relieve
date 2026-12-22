@@ -60,6 +60,8 @@ pub struct Session {
     topology: Option<(Arc<Mesh>, Arc<Topology>)>,
     /// What the last command left out or could not do in full.
     pub warnings: Vec<String>,
+    /// Puts the names that commands give into the language of whoever uses them.
+    pub names: Option<fn(&str) -> String>,
 }
 
 impl Session {
@@ -67,6 +69,18 @@ impl Session {
     pub fn new(scene: Scene) -> Session {
         let mut s = Session::default();
         s.replace(scene, None);
+        s
+    }
+
+    /// The name to give to something new.
+    pub(crate) fn called(&self, name: &str) -> String {
+        self.names.map_or_else(|| name.to_owned(), |f| f(name))
+    }
+
+    /// Works on a scene that was never saved as it is, as a safety copy.
+    pub fn recovered(scene: Scene) -> Session {
+        let mut s = Session::new(scene);
+        s.saved = 0;
         s
     }
 

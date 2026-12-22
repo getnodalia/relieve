@@ -10,6 +10,7 @@ publish = false
 
 [dependencies]
 glam.workspace = true
+getrandom = "0.3"
 serde.workspace = true
 serde_json.workspace = true
 relieve-engine.workspace = true
@@ -21,7 +22,8 @@ relieve-viewport.workspace = true
 eframe = { version = "0.37", default-features = false, features = ["default_fonts", "wgpu", "wayland", "x11"] }
 egui = "0.37"
 rfd = "0.17"
-nodalia-theme = { git = "https://github.com/getnodalia/nodalia-design", rev = "b85d38d", features = ["egui", "creator", "engineering"] }
+sys-locale = "0.3"
+nodalia-theme = { git = "https://github.com/getnodalia/nodalia-design", rev = "a147495", features = ["egui", "creator", "engineering"] }
 nodalia-splash = { git = "https://github.com/getnodalia/nodalia-design", rev = "d8b2920", features = ["boot", "jpeg"] }
 
 # The desktop's global menu: the shared exporter from nodalia-design.

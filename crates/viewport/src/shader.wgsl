@@ -122,13 +122,13 @@ fn seen(p: Point, v: vec3f) -> vec3f {
 fn clay(p: Point) -> @location(0) vec4f {
     let v = towards_eye(p.world);
     let n = seen(p, v);
-    let l = vec3f(dot(n, f.right.xyz), dot(n, f.up.xyz), dot(n, v));
+    let l = vec3f(dot(n, f.right.xyz), dot(n, f.up.xyz), -dot(n, f.ahead.xyz));
     let key = max(dot(l, normalize(vec3f(-0.5, 0.75, 0.6))), 0.0);
     let fill = max(dot(l, normalize(vec3f(0.8, 0.1, 0.5))), 0.0);
     let sky = 0.5 + 0.5 * dot(n, vec3f(0.0, 0.0, 1.0));
     let h = normalize(normalize(vec3f(-0.5, 0.75, 0.6)) + vec3f(0.0, 0.0, 1.0));
     let shine = pow(max(dot(l, h), 0.0), 40.0) * 0.07;
-    let light = 0.16 + 0.2 * sky + 0.62 * key + 0.16 * fill;
+    let light = 0.2 + 0.22 * sky + 0.54 * key + 0.16 * fill;
     return vec4f(to_screen(f.clay.rgb * o.tint.rgb * light + shine), 1.0);
 }
 

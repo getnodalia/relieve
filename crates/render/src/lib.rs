@@ -18,7 +18,7 @@ mod shade;
 mod stage;
 mod trace;
 
-pub use film::{encode_exr, encode_png, tone, Film};
+pub use film::{encode_exr, encode_png, encode_rgba, tone, Film};
 pub use stage::Stage;
 pub use trace::{trace, View, INDIRECT_LIMIT};
 

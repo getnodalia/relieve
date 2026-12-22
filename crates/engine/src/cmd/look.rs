@@ -198,7 +198,7 @@ fn checked(s: &Session, mut m: Material) -> Result<Material, EngineError> {
 
 fn add(s: &mut Session, p: Params<'_>) -> Done {
     let start = Material {
-        name: "Material".into(),
+        name: s.called("Material"),
         ..Material::default()
     };
     let m = checked(s, patched(&start, p.0, &["assign"])?)?;

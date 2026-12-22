@@ -218,8 +218,11 @@ fn put(s: &mut Session, p: Params<'_>, name: &str, kind: ObjectKind, from: Optio
         Some(f) => Transform::looking(at.unwrap_or(f), p.vec3("target")?.unwrap_or_default()),
         None => Transform::at(at.unwrap_or_default()),
     };
-    let name = p.text("name")?.filter(|n| !n.is_empty()).unwrap_or(name);
-    let id = s.scene_mut().add(name, kind, t, None);
+    let name = match p.text("name")?.filter(|n| !n.is_empty()) {
+        Some(n) => n.to_owned(),
+        None => s.called(name),
+    };
+    let id = s.scene_mut().add(&name, kind, t, None);
     s.set_selected(vec![id]);
     Ok(json!({ "object": id }))
 }
