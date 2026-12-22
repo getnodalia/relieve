@@ -24,6 +24,10 @@ pub fn choose(code: &str) {
     IN_SPANISH.store(of.to_lowercase().starts_with("es"), Ordering::Relaxed);
 }
 
+pub fn is_spanish() -> bool {
+    IN_SPANISH.load(Ordering::Relaxed)
+}
+
 /// A text of the interface in the chosen language.
 pub fn tr(text: &str) -> String {
     if IN_SPANISH.load(Ordering::Relaxed) {
@@ -89,7 +93,7 @@ mod tests {
     /// Everything in quotes that looks like words for people: a capital and a small letter first.
     fn literals() -> Vec<String> {
         // Names, keys and what only a terminal shows.
-        const NOT: [&str; 14] = [
+        const NOT: [&str; 15] = [
             "Ctrl",
             "Alt",
             "Esc",
@@ -104,6 +108,7 @@ mod tests {
             "Library/",
             "Shift+Z",
             "relieve {}",
+            "Relieve.app",
         ];
         let mut all = Vec::new();
         for f in std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/src")).unwrap() {

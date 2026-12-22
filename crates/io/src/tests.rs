@@ -302,6 +302,30 @@ fn the_plain_formats_give_back_the_shapes() {
 }
 
 #[test]
+fn numbers_in_a_file_can_be_millimetres() {
+    let mut s = Scene::new();
+    let mesh = ObjectKind::Mesh(MeshData::new(cylinder(1.0, 2.0, 9)));
+    s.add("a", mesh, Transform::at(Vec3::X), None);
+    for format in [Format::Obj, Format::Stl, Format::Ply] {
+        let o = ExportOptions {
+            scale: 0.001,
+            ..ExportOptions::default()
+        };
+        let bytes = export_bytes(&s, format, "a", &o).unwrap().remove(0).1;
+        let read = |scale| {
+            let o = ImportOptions { y_up: None, scale };
+            let i = import_bytes(&bytes, format, "a", &o, &|_| Err(String::new())).unwrap();
+            i.scene.objects[0].mesh().unwrap().mesh.bounds().unwrap()
+        };
+        let (lo, hi) = read(1.0);
+        assert!((hi.z - lo.z - 2000.0).abs() < 0.01, "{format:?} {lo} {hi}");
+        let (lo, hi) = read(0.001);
+        assert!((hi.z - lo.z - 2.0).abs() < 1e-4, "{format:?} {lo} {hi}");
+        assert!((hi.x - 2.0).abs() < 1e-4, "{format:?} {lo} {hi}");
+    }
+}
+
+#[test]
 fn obj_materials_come_back() {
     let i = again(&sample(), Format::Obj, &ExportOptions::default());
     assert!(i.warnings.is_empty(), "{:?}", i.warnings);

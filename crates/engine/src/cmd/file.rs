@@ -4,7 +4,7 @@
 use super::{edit, Command, Needs};
 use crate::params::Params;
 use crate::{Done, EngineError, Session};
-use relieve_io::{ExportOptions, ImportOptions};
+use relieve_io::{ExportOptions, Format, ImportOptions};
 use relieve_scene::{ObjectId, ObjectKind, Scene, EXTENSION};
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
@@ -19,6 +19,7 @@ pub(super) const LIST: &[Command] = &[
         "Ctrl+N",
         Needs::Nothing,
         "start: what it starts with, one of cube, empty, or a sample (cube); \
+         unit: what lengths are shown in, one of mm, cm, m, in, ft (m); \
          discard: true to lose unsaved changes (false)",
         new,
     )
@@ -30,6 +31,8 @@ pub(super) const LIST: &[Command] = &[
         "Ctrl+O",
         Needs::Nothing,
         "path: a .relieve file, or one that can be imported; \
+         unit: for those, what the numbers in obj, stl and ply are and what lengths are shown \
+         in, one of mm, cm, m, in, ft (m); \
          discard: true to lose unsaved changes (false)",
         open,
     )
@@ -61,7 +64,8 @@ pub(super) const LIST: &[Command] = &[
         "Ctrl+Shift+E",
         Needs::Nothing,
         "path: a glb, gltf, obj, stl or ply file; selected: only what is selected (false); \
-         yUp: whether Y is up in it (what is usual); text: STL and PLY as text (false)",
+         yUp: whether Y is up in it (what is usual); text: STL and PLY as text (false); \
+         scale: metres per unit in obj, stl and ply (1)",
         export,
     )
     .quiet(),
@@ -117,6 +121,9 @@ fn new(s: &mut Session, p: Params<'_>) -> Done {
             ))
         })?,
     };
+    if let Some(u) = p.unit("unit")? {
+        scene.units = u;
+    }
     for m in &mut scene.materials {
         m.name = s.called(&m.name);
     }
@@ -144,7 +151,15 @@ fn open(s: &mut Session, p: Params<'_>) -> Done {
         let scene = relieve_scene::load(&path)?;
         s.replace(scene, Some(path));
     } else {
-        let i = relieve_io::import(&path, &ImportOptions::default())?;
+        let unit = p.unit("unit")?.unwrap_or_default();
+        // glTF is in metres, whatever is said.
+        let own = matches!(Format::of(&path)?, Format::Glb | Format::Gltf);
+        let options = ImportOptions {
+            y_up: None,
+            scale: if own { 1.0 } else { unit.metres() as f32 },
+        };
+        let mut i = relieve_io::import(&path, &options)?;
+        i.scene.units = unit;
         s.replace(i.scene, None);
         s.warnings = i.warnings;
     }
@@ -264,6 +279,7 @@ fn export(s: &mut Session, p: Params<'_>) -> Done {
     let options = ExportOptions {
         y_up: p.get("yUp").map(|_| p.flag("yUp", true)).transpose()?,
         text: p.flag("text", false)?,
+        scale: p.size("scale", 1.0)?,
         only,
     };
     let files = relieve_io::export(s.scene(), &path, &options)?;

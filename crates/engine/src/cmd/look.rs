@@ -2,11 +2,12 @@
 //! Materials, the world and the settings of a render.
 
 use super::{edit, Command, Needs};
+use crate::measure::{between, told};
 use crate::params::{patched, Params};
 use crate::session::Mode;
 use crate::{Done, EngineError, Session};
 use glam::Vec3;
-use relieve_scene::{Material, MaterialId, Texture};
+use relieve_scene::{Evaluator, Material, MaterialId, Texture};
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -107,7 +108,46 @@ pub(super) const LIST: &[Command] = &[
             Ok(json!(r))
         },
     ),
+    edit(
+        "scene.units",
+        "Set units",
+        "",
+        "",
+        Needs::Nothing,
+        "unit: what lengths are shown and typed in, one of mm, cm, m, in, ft; \
+         commands always take metres",
+        |s, p| {
+            let u = p.unit("unit")?.ok_or("give “unit”")?;
+            s.scene_mut().units = u;
+            Ok(json!({ "unit": u.sign() }))
+        },
+    ),
+    edit(
+        "measure",
+        "Measure",
+        "",
+        "",
+        Needs::Nothing,
+        "points: two or more places to go through; without them, measures what is selected",
+        measure,
+    )
+    .quiet(),
 ];
+
+fn measure(s: &mut Session, p: Params<'_>) -> Done {
+    let list = match p.get("points") {
+        Some(v) => {
+            let points: Vec<Vec3> = serde_json::from_value(v.clone())
+                .map_err(|_| "“points” must be a list of places, each [x, y, z]")?;
+            if points.len() < 2 || points.iter().any(|p| !p.is_finite()) {
+                return Err("“points” must have two places or more".into());
+            }
+            between(&points)
+        }
+        None => s.measure(&mut Evaluator::default()),
+    };
+    Ok(told(&list))
+}
 
 fn find(s: &Session, v: &Value) -> Result<MaterialId, EngineError> {
     let m = match v {

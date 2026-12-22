@@ -23,9 +23,11 @@ mod pictures;
 mod preferences;
 mod properties;
 mod rescue;
+mod ruler;
 mod settings;
 mod theme;
 mod thumbs;
+mod updates;
 mod view;
 mod widgets;
 
@@ -33,6 +35,8 @@ use nodalia_splash::{Boot, Colors, Splash};
 use nodalia_theme::for_egui::color;
 use std::path::PathBuf;
 use std::process::ExitCode;
+
+const APP_ID: &str = "dev.danielmiguelt.Relieve";
 
 const HELP: &str = "Usage: relieve [--control FILE] [SCENE OR MODEL]
 
@@ -69,7 +73,15 @@ fn main() -> ExitCode {
             _ => open = Some(PathBuf::from(a)),
         }
     }
-    match run(open, control) {
+    // A launch that only names a file gives it to the Relieve already open. One with its own
+    // settings or driven by a program is apart.
+    let apart = control.is_some() || std::env::var_os("RELIEVE_CONFIG_DIR").is_some();
+    let opener = nodalia_open::Config::new(APP_ID).hand_over(!apart);
+    let opener = match opener.start(open) {
+        nodalia_open::Launch::Forwarded => return ExitCode::SUCCESS,
+        nodalia_open::Launch::Run(o) => o,
+    };
+    match run(opener, control) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("relieve: {e}");
@@ -78,12 +90,12 @@ fn main() -> ExitCode {
     }
 }
 
-fn run(open: Option<PathBuf>, control: Option<PathBuf>) -> Result<(), String> {
+fn run(opener: nodalia_open::Opener, control: Option<PathBuf>) -> Result<(), String> {
     let folder = settings::folder();
     let settings = settings::Settings::load(folder.as_deref());
     let mut window = egui::ViewportBuilder::default()
         .with_title("Relieve")
-        .with_app_id("dev.danielmiguelt.Relieve")
+        .with_app_id(APP_ID)
         .with_inner_size([1360.0, 860.0])
         .with_min_inner_size([860.0, 540.0]);
     if let Some((rgba, [w, h])) = assets::icon() {
@@ -109,7 +121,8 @@ fn run(open: Option<PathBuf>, control: Option<PathBuf>) -> Result<(), String> {
         let banner = (settings.banner && control.is_none()).then(|| banner(ctx));
         let start = app::Start {
             render: cc.wgpu_render_state.clone(),
-            open,
+            open: opener.initial_files().first().cloned(),
+            opener: Some(opener),
             control,
         };
         let build = move |ctx: &egui::Context, ()| app::App::new(ctx, settings, folder, start);

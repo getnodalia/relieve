@@ -6,7 +6,7 @@ use crate::params::Params;
 use crate::session::Mode;
 use crate::{Done, EngineError, Session};
 use glam::{IVec3, Mat4, Quat, Vec3};
-use relieve_scene::{ObjectId, Transform};
+use relieve_scene::{Evaluator, ObjectId, Transform};
 use serde_json::json;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
@@ -57,6 +57,16 @@ pub(super) const LIST: &[Command] = &[
         "object: its number or name (the active one); location: metres; rotation: degrees; \
          scale: factors",
         set,
+    ),
+    edit(
+        "transform.size",
+        "Set size",
+        "",
+        "",
+        Needs::Nothing,
+        "object: its number or name (the active one); \
+         size: metres along its own X, Y and Z, by scaling it",
+        size,
     ),
     edit(
         "transform.apply",
@@ -313,6 +323,33 @@ fn set(s: &mut Session, p: Params<'_>) -> Done {
     }
     put(s, id, t)?;
     Ok(json!({ "object": id }))
+}
+
+fn size(s: &mut Session, p: Params<'_>) -> Done {
+    let id = super::object::target(s, p)?;
+    let to = p.vec3("size")?.ok_or("give “size”")?;
+    if to.min_element() < 0.0 {
+        return Err("a size cannot be below zero".into());
+    }
+    let now = s
+        .size_of(&mut Evaluator::default(), id)
+        .ok_or("only meshes have a size")?;
+    let mut t = s
+        .scene()
+        .object(id)
+        .map(|o| o.transform)
+        .unwrap_or_default();
+    for i in 0..3 {
+        if (to[i] - now[i]).abs() <= now[i] * 1e-6 {
+            continue;
+        }
+        if now[i] <= 1e-9 || to[i] <= 1e-9 {
+            return Err("what is flat cannot be made thicker, nor the other way".into());
+        }
+        t.scale[i] *= to[i] / now[i];
+    }
+    put(s, id, t)?;
+    Ok(json!({ "object": id, "scale": t.scale }))
 }
 
 /// Gives an object another transform and moves its mesh and children so that nothing seems to

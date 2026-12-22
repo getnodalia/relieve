@@ -9,6 +9,7 @@ use egui::{
 use nodalia_theme::creator::Look;
 use nodalia_theme::for_egui::color;
 use nodalia_theme::icons;
+use relieve_scene::Unit;
 use std::ops::RangeInclusive;
 
 /// The corner of fields and rows.
@@ -243,6 +244,8 @@ pub struct Number {
     pub range: RangeInclusive<f64>,
     pub speed: f64,
     pub decimals: usize,
+    /// It is in metres, and shown in the unit of the scene.
+    length: bool,
     /// A letter before it, in its colour.
     pub mark: Option<(&'static str, Color32)>,
 }
@@ -254,12 +257,19 @@ impl Number {
             range,
             speed,
             decimals,
+            length: false,
             mark: None,
         }
     }
 
     pub fn length() -> Number {
-        Number::new(-1e6..=1e6, 0.01, 3).unit(" m")
+        Number::new(-1e6..=1e6, 0.01, 3).metres()
+    }
+
+    /// Makes it a length.
+    pub fn metres(mut self) -> Number {
+        self.length = true;
+        self
     }
 
     pub fn degrees() -> Number {
@@ -313,6 +323,35 @@ pub fn number(ui: &mut Ui, look: &Look, v: &mut f64, how: &Number) -> bool {
     if v.abs() < 1e-6 {
         *v = 0.0;
     }
+    if how.length {
+        let unit = shown_unit(child.ctx());
+        let k = unit.metres();
+        let was = *v / k;
+        let mut now = was;
+        // A centimetre for each point would be coarse for what is made in millimetres.
+        let speed = how.speed
+            * match unit {
+                Unit::Millimetres => 100.0,
+                Unit::Centimetres => 10.0,
+                Unit::Metres => 1.0,
+                Unit::Inches => 5.0,
+                Unit::Feet => 2.0,
+            };
+        child.add_sized(
+            inner.size(),
+            egui::DragValue::new(&mut now)
+                .speed(speed)
+                .range(how.range.start() / k..=how.range.end() / k)
+                .max_decimals(unit.decimals())
+                .suffix(format!(" {}", unit.sign()))
+                .custom_parser(move |t| unit.read(t).map(|m| m / k))
+                .update_while_editing(false),
+        );
+        if now != was {
+            *v = now * k;
+        }
+        return now != was;
+    }
     let was = *v;
     child.add_sized(
         inner.size(),
@@ -324,6 +363,40 @@ pub fn number(ui: &mut Ui, look: &Look, v: &mut f64, how: &Number) -> bool {
             .update_while_editing(false),
     );
     *v != was
+}
+
+fn unit_key() -> Id {
+    Id::unique("relieve unit")
+}
+
+/// The unit lengths are shown in.
+pub fn shown_unit(ctx: &egui::Context) -> Unit {
+    ctx.data(|d| d.get_temp(unit_key())).unwrap_or_default()
+}
+
+/// Shows lengths in this unit from now on.
+pub fn show_in(ctx: &egui::Context, unit: Unit) {
+    ctx.data_mut(|d| d.insert_temp(unit_key(), unit));
+}
+
+/// The text of something that is only read, where a control would be.
+pub fn reading(ui: &mut Ui, look: &Look, text: &str, mark: Option<(&str, Color32)>) {
+    let size = vec2(ui.available_width(), 20.0);
+    let (rect, r) = ui.allocate_exact_size(size, Sense::hover());
+    r.widget_info(|| WidgetInfo::labeled(Role::Label, true, text));
+    let mut at = pos2(rect.left(), rect.center().y);
+    if let Some((m, c)) = mark {
+        ui.painter()
+            .text(at, Align2::LEFT_CENTER, m, strong(11.5), c);
+        at.x += 16.0;
+    }
+    ui.painter().text(
+        at,
+        Align2::LEFT_CENTER,
+        text,
+        egui::FontId::proportional(12.5),
+        color(look.palette.text_primary),
+    );
 }
 
 /// A share from 0 to 1: a bar to drag and its number.

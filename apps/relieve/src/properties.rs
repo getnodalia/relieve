@@ -12,10 +12,12 @@ use egui::{pos2, vec2, Align2, CornerRadius, Rect, Sense, Ui};
 use glam::Vec3;
 use nodalia_theme::creator::{secondary_button, Look};
 use nodalia_theme::for_egui::color;
+use relieve_engine::Mode;
 use relieve_mesh::modifier::Modifier;
 use relieve_mesh::{Axis, BooleanKind, DeformKind};
 use relieve_scene::{
-    AlphaMode, CameraKind, LightKind, Material, Object, ObjectKind, Texture, ToneMap, WorldKind,
+    AlphaMode, CameraKind, LightKind, Material, Object, ObjectKind, Texture, ToneMap, Unit,
+    WorldKind,
 };
 use serde_json::{json, Value};
 
@@ -134,6 +136,11 @@ impl App {
             return;
         };
         self.name_row(ui, look, &o);
+        // Inside a mesh, what is selected in it matters more than where it is.
+        let inside = matches!(self.session.mode(), Mode::Edit(_));
+        if inside {
+            self.measurements(ui, look);
+        }
         let deg = o.transform.rotation.map(f32::to_degrees);
         w::section(ui, look, &tr("Transform"), |ui| {
             let id = json!(o.id);
@@ -163,6 +170,26 @@ impl App {
                 );
             }
         });
+        if let Some(size) = self.session.size_of(&mut self.ev, o.id) {
+            w::section(ui, look, &tr("Size"), |ui| {
+                let n = Number::new(0.0..=1e6, 0.01, 3).metres();
+                if let Some(mut v) = Self::three(ui, look, &tr("Along its axes"), size, &n) {
+                    // Zero is where a drag passes by; what is flat stays flat.
+                    for i in 0..3 {
+                        if v[i] <= 0.0 {
+                            v[i] = size[i];
+                        }
+                    }
+                    self.change(
+                        "transform.size",
+                        json!({"object": o.id, "size": v.to_array()}),
+                    );
+                }
+            });
+        }
+        if !inside {
+            self.measurements(ui, look);
+        }
         match &o.kind {
             ObjectKind::Light(l) => self.light(ui, look, l),
             ObjectKind::Camera(c) => self.camera(ui, look, &o, c),
@@ -241,7 +268,7 @@ impl App {
                 &power,
                 ("light.set", "power", &none),
             );
-            let len = Number::new(0.0..=1e4, 0.005, 3).unit(" m");
+            let len = Number::new(0.0..=1e4, 0.005, 3).metres();
             match l.kind {
                 LightKind::Sun { angle } => {
                     let n = Number::new(0.0..=90.0, 0.05, 2).unit("°");
@@ -330,7 +357,7 @@ impl App {
                 };
                 self.run("camera.set", &to);
             }
-            let len = Number::new(1e-4..=1e6, 0.01, 3).unit(" m");
+            let len = Number::new(1e-4..=1e6, 0.01, 3).metres();
             match c.kind {
                 CameraKind::Perspective { focal } => {
                     let n = Number::new(1.0..=1000.0, 0.25, 1).unit(" mm");
@@ -603,7 +630,7 @@ impl App {
                     look,
                     &tr("Join within"),
                     *weld,
-                    &unit(10.0).unit(" m"),
+                    &unit(10.0).metres(),
                     (SET, "weld", &to),
                 );
             }
@@ -618,7 +645,7 @@ impl App {
                 if let Some(v) = Self::three(ui, look, &tr("Step, in sizes"), *relative, &k) {
                     self.change(SET, json!({"index": i, "relative": v.to_array()}));
                 }
-                if let Some(v) = Self::three(ui, look, &tr("Step, in metres"), *constant, &len) {
+                if let Some(v) = Self::three(ui, look, &tr("Fixed step"), *constant, &len) {
                     self.change(SET, json!({"index": i, "constant": v.to_array()}));
                 }
                 self.number_of(
@@ -626,7 +653,7 @@ impl App {
                     look,
                     &tr("Join within"),
                     *weld,
-                    &unit(10.0).unit(" m"),
+                    &unit(10.0).metres(),
                     (SET, "weld", &to),
                 );
             }
@@ -659,7 +686,7 @@ impl App {
                     look,
                     &tr("Width"),
                     *width,
-                    &unit(1e4).unit(" m"),
+                    &unit(1e4).metres(),
                     (SET, "width", &to),
                 );
                 count(
@@ -694,7 +721,7 @@ impl App {
                     &len,
                     (SET, "strength", &to),
                 );
-                let k = Number::new(1e-3..=1e4, 0.01, 3).unit(" m");
+                let k = Number::new(1e-3..=1e4, 0.01, 3).metres();
                 self.number_of(ui, look, &tr("Size"), *size, &k, (SET, "size", &to));
                 count(
                     self,
@@ -758,7 +785,7 @@ impl App {
                     look,
                     &tr("Distance"),
                     *distance,
-                    &unit(1e3).unit(" m"),
+                    &unit(1e3).metres(),
                     (SET, "distance", &to),
                 );
             }
@@ -933,7 +960,7 @@ impl App {
                     }
                     self.change(SET, p);
                 }
-                let n = Number::new(0.0..=1e4, 0.005, 3).unit(" m");
+                let n = Number::new(0.0..=1e4, 0.005, 3).metres();
                 self.number_of(ui, look, &tr("Tinted at"), m.depth, &n, (SET, "depth", &to));
                 let n = Number::new(0.0..=1e4, 0.01, 2);
                 self.number_of(ui, look, &tr("Smoke"), m.cloud, &n, (SET, "cloud", &to));
@@ -1182,6 +1209,19 @@ impl App {
             &n,
             ("world.set", "strength", &json!({})),
         );
+        ui.add_space(8.0);
+        w::section(ui, look, &tr("Scene"), |ui| {
+            let names = ["Millimeters", "Centimeters", "Meters", "Inches", "Feet"].map(tr);
+            let units = self.session.scene().units;
+            let on = Unit::ALL.iter().position(|u| *u == units).unwrap_or(2);
+            if let Some(u) = w::row(ui, look, &tr("Units"), |ui| {
+                w::pick(ui, look, "units", &names, on)
+            })
+            .and_then(|i| Unit::ALL.get(i))
+            {
+                self.run("scene.units", &json!({ "unit": u.sign() }));
+            }
+        });
     }
 
     fn render_page(&mut self, ui: &mut Ui, look: &Look) {

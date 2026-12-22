@@ -1,3 +1,4 @@
+1 object · {} faces	1 objeto · {} caras
 3D modelling, materials and rendering.	Modelado 3D, materiales y render.
 3D view	Vista 3D
 A copy apart from your file, to go on from if Relieve closes unexpectedly.	Una copia aparte de tu archivo, para seguir desde ella si Relieve se cierra de golpe.
@@ -15,6 +16,8 @@ Again	Otra vez
 Albrecht Dürer, Melencolia I, 1514	Alberto Durero, Melencolia I, 1514
 All	Todo
 Along an axis; twice, along its own	Por un eje; dos veces, por el suyo propio
+Along its axes	Según sus ejes
+Along the axes	Según los ejes
 Alpha	Alfa
 Alt + click	Alt + clic
 Amount	Cantidad
@@ -60,7 +63,9 @@ By its seams	Por sus costuras
 Camera	Cámara
 Cancel	Cancelar
 Celadon glaze	Esmalte celadón
+Centimeters	Centímetros
 Charts	Por partes
+Check for updates…	Buscar actualizaciones…
 Choose an object	Elige un objeto
 Choose…	Elegir…
 Circle	Círculo
@@ -120,11 +125,13 @@ Extrude faces	Extruir caras
 Faces	Caras
 Factor	Factor
 Fast	Rápida
+Feet	Pies
 File	Archivo
 Fill	Rellenar
 Fill light	Luz de relleno
 Filmic	Cine
 Final	Final
+Fixed step	Paso fijo
 Flat	Plano
 Flat side views	Vistas laterales planas
 Flat, from above	Plano, desde arriba
@@ -161,6 +168,7 @@ How clean the picture gets while you work.	Lo limpia que llega a verse la imagen
 How far a drag moves things each time.	Cuánto mueve las cosas cada salto al arrastrar.
 How far things go in steps.	Cuánto avanzan las cosas a saltos.
 How large text and controls are.	El tamaño del texto y de los controles.
+How lengths are shown and typed. Each scene can change its own.	Cómo se ven y se escriben las longitudes. Cada escena puede cambiar las suyas.
 How often each point is looked at before the rendered view rests. More is cleaner and takes longer.	Cuántas veces se mira cada punto antes de que la vista renderizada descanse. Con más queda más limpia y tarda más.
 How the mouse moves you around the scene.	Cómo te mueve el ratón por la escena.
 Icosphere	Icosfera
@@ -168,11 +176,13 @@ Import…	Importar…
 In pictures	En las imágenes
 In steps	A saltos
 In the view	En la vista
+Inches	Pulgadas
 Ink glaze	Esmalte tinta
 Inset faces	Insertar caras
 Inside	Interior
 Intersect	Intersecar
 Invert	Invertir
+It says something only when there is a new version.	Solo avisa cuando hay una versión nueva.
 It shows	Enseña
 Jar	Tarro
 Join	Unir
@@ -184,6 +194,7 @@ Kind	Tipo
 Language	Idioma
 Leave it as it was	Volver a como estaba
 Left	Izquierda
+Length	Longitud
 Lens	Objetivo
 Less	Menos
 Less movement	Menos movimiento
@@ -197,6 +208,7 @@ Linked	Conectado
 List	Lista
 Location	Posición
 Long	Largo
+Look for updates	Buscar actualizaciones
 Loop cut	Corte en bucle
 Margin	Margen
 Mark seam	Marcar costura
@@ -204,11 +216,15 @@ Material	Material
 Material of the cut	Material del corte
 Materials	Materiales
 Maximize	Maximizar
+Measure	Medir
+Measurements	Medidas
 Menu	Menú
 Merge	Fusionar
 Mesh	Malla
 Metal	Metal
+Meters	Metros
 Middle button	Botón central
+Millimeters	Milímetros
 Minimize	Minimizar
 Mirror	Simetría
 Modelling	Modelado
@@ -268,6 +284,7 @@ Part of Nodalia · Creator	Parte de Nodalia · Creator
 Parts	Partes
 Pattern	Patrón
 Pearl	Perla
+Perimeter	Perímetro
 Perspective	Perspectiva
 Perspective or flat	Perspectiva o plana
 Picture	Imagen
@@ -279,7 +296,9 @@ Plane	Plano
 Plinth	Peana
 Point	Punto
 Point at an edge to cut across	Señala una arista para cortar a través
+Point at two places to measure, or three for an angle	Señala dos puntos para medir, o tres para un ángulo
 Point light	Luz puntual
+Position	Posición
 Power	Potencia
 Precision	Precisión
 Preferences	Preferencias
@@ -326,6 +345,7 @@ Save the changes?	¿Guardar los cambios?
 Saved	Guardado
 Scale	Escala
 Scale in the map	Escalar en el mapa
+Scene	Escena
 Scenes and models	Escenas y modelos
 Seams	Costuras
 Search	Buscar
@@ -347,7 +367,9 @@ Set modifier	Ajustar modificador
 Set object	Ajustar objeto
 Set picture	Poner imagen
 Set render	Ajustar render
+Set size	Poner tamaño
 Set transform	Ajustar transformación
+Set units	Cambiar unidades
 Set world	Ajustar mundo
 Shade	Sombreado
 Shade flat	Sombreado plano
@@ -386,7 +408,6 @@ Start and files	Inicio y archivos
 Start with	Empezar con
 Step to move	Salto al mover
 Step to turn	Salto al girar
-Step, in metres	Paso, en metros
 Step, in sizes	Paso, en tamaños
 Stop here	Parar aquí
 Strength	Fuerza
@@ -431,6 +452,7 @@ To the inside	Hacia dentro
 Tone	Tono
 Top	Arriba
 Torus	Toro
+Total size	Tamaño total
 Transform	Transformar
 Triangulate	Triangular
 Tube	Tubo
@@ -448,6 +470,7 @@ Twist	Retorcer
 Undo	Deshacer
 Unfold	Desplegar
 Unite	Unir en uno
+Units	Unidades
 Untitled	Sin título
 Unwrap	Desplegar UV
 Unwrap: {}	Desplegar UV: {}
@@ -460,6 +483,7 @@ Version {}	Versión {}
 Vertices	Vértices
 View	Ver
 Visibility	Visibilidad
+Volume	Volumen
 Website	Sitio web
 Weld	Soldar
 What the New command starts with. The cube comes with a light and a camera.	Con qué empieza la orden Nuevo. El cubo viene con una luz y una cámara.
@@ -564,6 +588,7 @@ there is nothing to redo	no hay nada que rehacer
 there is nothing to undo	no hay nada que deshacer
 this is not a Relieve file	esto no es un archivo de Relieve
 this only works on meshes; select one	esto solo funciona con mallas; selecciona una
+what is flat cannot be made thicker, nor the other way	lo que es plano no puede ganar grosor, ni al revés
 without its own {}	sin su propio eje {}
 without {}	sin {}
 {} ({})	{} ({})
@@ -572,13 +597,13 @@ without {}	sin {}
 {} faces without area were left out	se dejaron fuera {} caras sin área
 {} files are remembered.	Se recuerdan {} archivos.
 {} left	quedan {}
-{} m, segments: {}	{} m, segmentos: {}
 {} objects · {} faces	{} objetos · {} caras
 {} of {} faces	{} de {} caras
 {} of {} samples	{} de {} muestras
 {} of {} vertices	{} de {} vértices
 {} samples	{} muestras
 {} was left out	se dejó fuera {}
+{}, segments: {}	{}, segmentos: {}
 {}, {} modified	{}, {} modificada
 “{}” cannot be read: {}	«{}» no se puede leer: {}
 “{}” has changes that are not saved. They will be lost if you go on.	«{}» tiene cambios sin guardar. Se perderán si sigues.

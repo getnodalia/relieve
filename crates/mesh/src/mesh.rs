@@ -626,12 +626,17 @@ impl Mesh {
 
     /// The volume inside, positive when the faces of a closed mesh look outwards.
     pub fn volume(&self) -> f64 {
+        // From a point of it, so that being far away costs no digits.
+        let o = self
+            .positions
+            .first()
+            .map_or(glam::DVec3::ZERO, |p| p.as_dvec3());
         let mut sum = 0.0;
         for f in 0..self.face_count() {
             let face = self.face(f);
             for i in 1..face.len().saturating_sub(1) {
-                let [a, b, c] =
-                    [face[0], face[i], face[i + 1]].map(|v| self.positions[v as usize].as_dvec3());
+                let [a, b, c] = [face[0], face[i], face[i + 1]]
+                    .map(|v| self.positions[v as usize].as_dvec3() - o);
                 sum += a.dot(b.cross(c));
             }
         }

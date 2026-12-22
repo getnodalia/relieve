@@ -101,37 +101,149 @@ pub fn object_at(
     if best.1.is_some() {
         return best.1;
     }
-    surface_at(scene, ev, view, at, None).map(|u| u.0)
+    surface_at(scene, ev, view, at).map(|u| u.under)
 }
 
-/// The nearest surface under a point, and how far.
-fn surface_at(
-    scene: &Scene,
-    ev: &mut Evaluator,
-    view: &View,
-    at: Vec2,
-    skip: Option<ObjectId>,
-) -> Option<(Under, f32)> {
+/// A surface under a point.
+struct Hit {
+    under: Under,
+    /// In lengths of the ray's direction.
+    far: f32,
+    face: u32,
+}
+
+/// The nearest surface under a point.
+fn surface_at(scene: &Scene, ev: &mut Evaluator, view: &View, at: Vec2) -> Option<Hit> {
     let places = scene.matrices();
-    let mut best: Option<(Under, f32)> = None;
+    let mut best: Option<Hit> = None;
     for o in &scene.objects {
         let (Some(d), Some(m)) = (o.mesh(), places.get(&o.id)) else {
             continue;
         };
-        if skip == Some(o.id) || !scene.is_shown(o.id) {
+        if !scene.is_shown(o.id) {
             continue;
         }
         let Some((from, along)) = local(view, at, m) else {
             continue;
         };
-        if let Some((t, _)) = meet(&ev.get(scene, o.id, d).mesh, from, along) {
-            if t > 0.0 && best.is_none_or(|b| t < b.1) {
+        if let Some((t, face)) = meet(&ev.get(scene, o.id, d).mesh, from, along) {
+            if t > 0.0 && best.as_ref().is_none_or(|b| t < b.far) {
                 let at = m.transform_point3(from + along * t);
-                best = Some((Under { id: o.id, at }, t));
+                let under = Under { id: o.id, at };
+                best = Some(Hit {
+                    under,
+                    far: t,
+                    face,
+                });
             }
         }
     }
     best
+}
+
+/// What a point to measure from holds on to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Snap {
+    /// A vertex.
+    Corner,
+    /// The middle of an edge.
+    Middle,
+    /// Along an edge.
+    Edge,
+    /// A surface.
+    Surface,
+    /// The ground, at height zero.
+    Ground,
+}
+
+/// A point to measure from.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Spot {
+    /// Where, in the world.
+    pub at: Vec3,
+    /// What it holds on to.
+    pub snap: Snap,
+}
+
+/// Larger meshes only offer the face under the pointer, so that it keeps up with the hand.
+const MANY: usize = 200_000;
+
+/// The exact point meant by a point of the view: a corner, the middle of an edge or an edge if one
+/// is near and not hidden, or else the surface or the ground.
+pub fn spot_at(scene: &Scene, ev: &mut Evaluator, view: &View, at: Vec2) -> Option<Spot> {
+    let (o, d) = view.ray(at);
+    let hit = surface_at(scene, ev, view, at);
+    // In lengths of `d`, which places do not change. A little more, for edges of what is hit.
+    let far = hit
+        .as_ref()
+        .map_or(f32::MAX, |h| h.far + h.far.abs() * 1e-3);
+    let mut best: [(f32, Option<Vec3>); 3] = [(12.0, None), (9.0, None), (7.0, None)];
+    let mut offer = |kind: usize, p: Vec3, own: bool| {
+        if !own && (p - o).dot(d) / d.length_squared() > far {
+            return;
+        }
+        if let (Some((q, _)), Some(b)) = (view.project(p), best.get_mut(kind)) {
+            let away = q.distance(at);
+            if away < b.0 {
+                *b = (away, Some(p));
+            }
+        }
+    };
+    let places = scene.matrices();
+    for obj in scene.objects.iter().filter(|o| scene.is_shown(o.id)) {
+        let (Some(data), Some(m)) = (obj.mesh(), places.get(&obj.id)) else {
+            continue;
+        };
+        let mesh = &ev.get(scene, obj.id, data).mesh;
+        let face = hit.as_ref().filter(|h| h.under.id == obj.id);
+        let face = face.map(|h| h.face as usize);
+        let of = match face {
+            Some(f) if mesh.vertex_count() > MANY => f..f + 1,
+            None if mesh.vertex_count() > MANY => continue,
+            _ => 0..mesh.face_count(),
+        };
+        for f in of {
+            let own = face == Some(f);
+            let ring = mesh.face(f);
+            let p = |v: u32| m.transform_point3(mesh.positions()[v as usize]);
+            for (i, v) in ring.iter().enumerate() {
+                let (a, b) = (p(*v), p(ring[(i + 1) % ring.len()]));
+                offer(0, a, own);
+                offer(1, (a + b) * 0.5, own);
+                if let Some(c) = nearest(a, b, o, d) {
+                    offer(2, c, own);
+                }
+            }
+        }
+    }
+    let kinds = [Snap::Corner, Snap::Middle, Snap::Edge];
+    if let Some((at, snap)) = best.iter().zip(kinds).find_map(|(b, k)| Some((b.1?, k))) {
+        return Some(Spot { at, snap });
+    }
+    if let Some(h) = hit {
+        let at = h.under.at;
+        let snap = Snap::Surface;
+        return Some(Spot { at, snap });
+    }
+    let t = -o.z / d.z;
+    let p = (o + d * t).with_z(0.0);
+    (t.is_finite() && t > 0.0 && p.abs().max_element() < 1e5).then_some(Spot {
+        at: p,
+        snap: Snap::Ground,
+    })
+}
+
+/// The point from `a` to `b` nearest to the line through `o` along `d`.
+fn nearest(a: Vec3, b: Vec3, o: Vec3, d: Vec3) -> Option<Vec3> {
+    let (u, w) = (b - a, a - o);
+    let (uu, ud, dd) = (u.length_squared(), u.dot(d), d.length_squared());
+    let det = uu * dd - ud * ud;
+    // An edge that points at the eye has its ends.
+    if det <= 1e-9 * uu * dd {
+        return None;
+    }
+    let t = (ud * d.dot(w) - dd * u.dot(w)) / det;
+    Some(a + u * t.clamp(0.0, 1.0))
 }
 
 fn in_box(p: Vec2, lo: Vec2, hi: Vec2) -> bool {

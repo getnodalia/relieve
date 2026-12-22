@@ -10,6 +10,7 @@ mod file;
 mod material;
 mod object;
 mod scene;
+mod units;
 
 pub use eval::{Evaluated, Evaluator};
 pub use file::{from_bytes, load, save, to_bytes, write_atomic, FileError, EXTENSION};
@@ -20,6 +21,7 @@ pub use object::{
     Camera, CameraKind, Light, LightKind, MeshData, Object, ObjectId, ObjectKind, Transform,
 };
 pub use scene::{RenderSettings, Scene, SceneError, ToneMap, World, WorldKind, MAX_OBJECTS};
+pub use units::Unit;
 
 #[cfg(test)]
 mod tests;

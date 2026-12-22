@@ -26,6 +26,8 @@ rfd = "0.17"
 sys-locale = "0.3"
 nodalia-theme = { git = "https://github.com/getnodalia/nodalia-design", rev = "a147495", features = ["egui", "creator", "engineering"] }
 nodalia-splash = { git = "https://github.com/getnodalia/nodalia-design", rev = "d8b2920", features = ["boot", "jpeg"] }
+nodalia-open = { git = "https://github.com/getnodalia/nodalia-design", rev = "d8b2920" }
+nodalia-update = { git = "https://github.com/getnodalia/nodalia-design", rev = "d8b2920", features = ["egui"] }
 
 # The desktop's global menu: the shared exporter from nodalia-design.
 [target.'cfg(target_os = "linux")'.dependencies]

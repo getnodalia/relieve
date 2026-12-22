@@ -4,14 +4,13 @@
 
 Make a model from primitives or an imported file, edit it, give it materials and light, and take it
 out again as a picture or a model. The engines, the window and the command line do this; what is
-left before a first release is checking it on real files from other programs and packaging.
+left before a first release is trying its packages for macOS and Windows.
 
 ## Next
 
 - Pinning and relaxing parts of a texture map.
 - Materials from nodes; pictures of the sky all around as light.
-- Units and measuring.
-- Installable packages for Linux, macOS and Windows, updates and a web page.
+- A first release and a web page.
 
 ## Later
 

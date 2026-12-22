@@ -12,6 +12,7 @@ use egui::{vec2, Ui};
 use nodalia_theme::creator::{self as cr, Look};
 use nodalia_theme::engineering::preferences::{self, pictures as shared, Card, Cx, Labels, Page};
 use nodalia_theme::{engineering, Mode};
+use relieve_scene::Unit;
 
 /// A number at the right of its row.
 fn number(ui: &mut Ui, look: &Look, v: &mut f32, how: &w::Number) {
@@ -181,6 +182,8 @@ fn files(ui: &mut Ui, cx: &Cx, look: &Look, s: &mut Settings) {
         }
         let hint = tr("A picture while Relieve gets ready.");
         cx.switch(ui, &tr("Show the loading banner"), &hint, &mut s.banner);
+        let hint = tr("It says something only when there is a new version.");
+        cx.switch(ui, &tr("Look for updates"), &hint, &mut s.updates);
     });
     cx.section(ui, &tr("New scenes"), |ui| {
         let names = [tr("With a cube"), tr("Empty scene")];
@@ -196,6 +199,12 @@ fn files(ui: &mut Ui, cx: &Cx, look: &Look, s: &mut Settings) {
             usize::from(s.start_empty),
         ) {
             s.start_empty = i == 1;
+        }
+        let names = Unit::ALL.map(Unit::sign);
+        let hint = tr("How lengths are shown and typed. Each scene can change its own.");
+        let now = Unit::ALL.iter().position(|u| *u == s.units).unwrap_or(2);
+        if let Some(i) = cx.choice(ui, &tr("Units"), &hint, &names, now) {
+            s.units = Unit::ALL[i];
         }
     });
     cx.section(ui, &tr("Safety"), |ui| {

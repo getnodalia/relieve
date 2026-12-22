@@ -6,6 +6,7 @@ use crate::gesture::{self, Before, Gesture, Hold, Kind, Lock};
 use crate::i18n::tr;
 use crate::jobs::{self, Tracing};
 use crate::menu;
+use crate::ruler::Ruler;
 use crate::settings::Drag;
 use crate::theme;
 use crate::widgets::{self as w, icon};
@@ -78,13 +79,14 @@ pub struct ViewState {
     moved: Instant,
     pub rect: Rect,
     pub errors: Option<String>,
+    pub ruler: Ruler,
 }
 
-fn at(p: Pos2, r: Rect) -> Vec2 {
+pub fn at(p: Pos2, r: Rect) -> Vec2 {
     Vec2::new(p.x - r.left(), p.y - r.top())
 }
 
-fn to(p: Vec2, r: Rect) -> Pos2 {
+pub fn to(p: Vec2, r: Rect) -> Pos2 {
     pos2(r.left() + p.x, r.top() + p.y)
 }
 
@@ -107,6 +109,7 @@ impl ViewState {
             moved: Instant::now(),
             rect: Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0)),
             errors: None,
+            ruler: Ruler::default(),
         }
     }
 
@@ -308,6 +311,7 @@ impl App {
         g.pivot = pivot;
         g.step = self.settings.move_step;
         g.turn_step = self.settings.turn_step;
+        g.unit = self.session.scene().units;
         self.gesture = Some(g);
         self.refresh();
     }
@@ -389,7 +393,10 @@ impl App {
     }
 
     fn handles(&self) -> Option<(Tool, Vec3, f32)> {
-        if self.tool == Tool::Select || self.gesture.is_some() || !self.settings.gizmo {
+        if matches!(self.tool, Tool::Select | Tool::Measure)
+            || self.gesture.is_some()
+            || !self.settings.gizmo
+        {
             return None;
         }
         self.session.can("transform.move").ok()?;
@@ -687,6 +694,9 @@ impl App {
         match self.view.press {
             Some(Press::Pan) => ui.ctx().set_cursor_icon(CursorIcon::Grabbing),
             Some(Press::Box(_)) => ui.ctx().set_cursor_icon(CursorIcon::Crosshair),
+            None if self.tool == Tool::Measure && r.hovered() => {
+                ui.ctx().set_cursor_icon(CursorIcon::Crosshair);
+            }
             _ => {}
         }
         if self.gesture.is_some() && r.contains_pointer() {
@@ -758,6 +768,10 @@ impl App {
             self.view.spent = ui.input(|i| i.pointer.any_down());
             return;
         }
+        let ruling = self.tool == Tool::Measure;
+        if ruling && !mods.alt {
+            self.rule(ui, view, r);
+        }
         // Around.
         let keys = (mods.alt, mods.shift, mods.command);
         if r.drag_started() {
@@ -779,7 +793,7 @@ impl App {
                     g.local = self.own_axes && h.lock != Lock::Free;
                 }
                 Some(Press::Handle)
-            } else if left {
+            } else if left && !ruling {
                 Some(Press::Box(p))
             } else {
                 None
@@ -816,6 +830,9 @@ impl App {
                     self.orbit(wheel);
                 }
             }
+        }
+        if ruling {
+            return;
         }
         if r.clicked() {
             if let Some(q) = r.interact_pointer_pos() {
@@ -1149,6 +1166,7 @@ impl App {
             );
         }
         self.draw_handles(ui, look, rect, view, over);
+        self.draw_ruler(ui, look, rect, view);
         if let Some(g) = &self.gesture {
             let axes = theme::axes(self.view_dark(ui.ctx()));
             let far = view.scale_at(g.pivot) * 4000.0;
@@ -1269,6 +1287,10 @@ impl App {
                 bad,
             );
             return;
+        }
+        if let Some(text) = self.ruler_says(self.session.scene().units) {
+            let mid = pos2(rect.center().x, rect.bottom() - 26.0);
+            pill(ui, look, mid, &text, false);
         }
         let mut at = pos2(rect.left() + 14.0, rect.top() + 12.0);
         let mut line = |text: String| {
@@ -1445,7 +1467,7 @@ impl App {
         json!({
             "target": e.target.to_array(), "yaw": e.yaw.to_degrees(), "pitch": e.pitch.to_degrees(),
             "distance": e.distance, "flat": e.flat, "camera": self.view.by_camera,
-            "through": self.view.through,
+            "through": self.view.through, "ruler": self.ruler_state(),
             "shading": match self.view.shade {
                 Shade::Wire => "wire", Shade::Solid => "solid",
                 Shade::Material => "material", Shade::Rendered => "rendered",

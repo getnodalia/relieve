@@ -3,6 +3,7 @@
 
 use crate::material::{Image, ImageId, Material, MaterialId};
 use crate::object::{Object, ObjectId, ObjectKind, Transform};
+use crate::units::Unit;
 use glam::{Mat4, Vec3};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -152,6 +153,8 @@ pub struct Scene {
     pub render: RenderSettings,
     /// The camera the picture is taken with.
     pub camera: Option<ObjectId>,
+    /// What lengths are shown and typed in.
+    pub units: Unit,
     /// The next free number, for every kind of thing.
     next: u32,
 }

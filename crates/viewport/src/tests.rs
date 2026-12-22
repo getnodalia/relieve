@@ -385,3 +385,49 @@ fn what_lies_over_and_in_a_surface_shows() {
     };
     assert!(smoke(20.0) < smoke(2.0) && smoke(2.0) < smoke(0.0));
 }
+
+#[test]
+fn the_ruler_holds_on_to_corners_edges_and_the_ground() {
+    let s = two_cubes();
+    let mut ev = Evaluator::default();
+    let mut eye = Eye {
+        target: Vec3::new(0.0, -3.0, 0.0),
+        ..Eye::default()
+    };
+    (eye.yaw, eye.pitch) = (0.4, 0.5);
+    let near = s.objects.iter().find(|o| o.name == "Near").unwrap();
+    let (lo, hi) = near.mesh().unwrap().mesh.bounds().unwrap();
+    let m = s.matrix(near.id);
+    let (lo, hi) = (m.transform_point3(lo), m.transform_point3(hi));
+    for flat in [false, true] {
+        eye.flat = flat;
+        let v = eye.view(SIZE);
+        let mut at = |p: Vec3, off: Vec2| {
+            let q = v.project(p).unwrap().0 + off;
+            spot_at(&s, &mut ev, &v, q).unwrap()
+        };
+        // The upper corner to the front, from its faces and from outside of it.
+        let corner = Vec3::new(hi.x, lo.y, hi.z);
+        for off in [Vec2::new(5.0, 5.0), Vec2::new(-5.0, 3.0), Vec2::Y * -6.0] {
+            let spot = at(corner, off);
+            assert_eq!(spot.snap, Snap::Corner, "{spot:?}");
+            assert!(spot.at.distance(corner) < 1e-4, "{spot:?}");
+        }
+        let edge = |t: f32| corner.lerp(Vec3::new(lo.x, lo.y, hi.z), t);
+        let spot = at(edge(0.5), Vec2::Y * 3.0);
+        assert_eq!(spot.snap, Snap::Middle);
+        assert!(spot.at.distance(edge(0.5)) < 1e-4, "{spot:?}");
+        let spot = at(edge(0.3), Vec2::ZERO);
+        assert_eq!(spot.snap, Snap::Edge);
+        assert!(spot.at.distance(edge(0.3)) < 1e-3, "{spot:?}");
+        // The corner at the back below is hidden behind the faces.
+        let back = Vec3::new(lo.x, hi.y, lo.z);
+        assert!(at(back, Vec2::ZERO).at.distance(back) > 0.1);
+        let spot = at(Vec3::new(4.0, -4.0, 0.0), Vec2::ZERO);
+        assert_eq!(spot.snap, Snap::Ground);
+        assert!(
+            spot.at.distance(Vec3::new(4.0, -4.0, 0.0)) < 1e-2,
+            "{spot:?}"
+        );
+    }
+}
