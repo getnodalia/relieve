@@ -376,8 +376,10 @@ pub fn tint(ui: &mut Ui, look: &Look, id: &str, rgb: &mut [f32; 3]) -> bool {
     r.widget_info(|| WidgetInfo::labeled(Role::ColorWell, true, id));
     let top = rgb.iter().fold(1.0f32, |a, b| a.max(*b));
     let show = egui::Rgba::from_rgb(rgb[0] / top, rgb[1] / top, rgb[2] / top);
-    ui.painter()
-        .rect_filled(rect, CornerRadius::same(ROUND), show);
+    // On a field of its own, or white would be lost on a white panel.
+    let p = ui.painter();
+    p.rect_filled(rect, CornerRadius::same(ROUND), fills(look).0);
+    p.rect_filled(rect.shrink(3.0), CornerRadius::same(ROUND - 3), show);
     ring(ui, look, rect, &r);
     let popup = Id::unique(("relieve tint", id));
     let key = popup.with("hsva");

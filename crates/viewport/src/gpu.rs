@@ -63,6 +63,8 @@ pub(crate) struct Skin {
     pub base: F4,
     pub emission: F4,
     pub rough: F4,
+    pub coat: F4,
+    pub sheen: F4,
     pub has: F4,
     pub turn: [F4; 4],
     pub shift: [F4; 4],
@@ -85,7 +87,7 @@ pub(crate) struct Gpu {
     pub chosen: BindGroupLayout,
     pub clay: wgpu::RenderPipeline,
     pub material: wgpu::RenderPipeline,
-    pub glass: wgpu::RenderPipeline,
+    pub glass: [wgpu::RenderPipeline; 2],
     pub flat: wgpu::RenderPipeline,
     pub ink: wgpu::RenderPipeline,
     /// Over everything.
@@ -114,6 +116,8 @@ struct Kind<'a> {
     strip: bool,
     format: TextureFormat,
     blend: bool,
+    /// The sides it leaves out.
+    cull: Option<wgpu::Face>,
     /// Whether it writes to the depth, and what passes; `None` when there is no depth.
     depth: Option<(bool, CompareFunction)>,
 }
@@ -215,6 +219,7 @@ impl Gpu {
                     } else {
                         PrimitiveTopology::TriangleList
                     },
+                    cull_mode: k.cull,
                     ..Default::default()
                 },
                 depth_stencil: k.depth.map(|(write, compare)| wgpu::DepthStencilState {
@@ -257,6 +262,7 @@ impl Gpu {
             strip: false,
             format: COLOR,
             blend: false,
+            cull: None,
             depth: solid,
         };
         let clay = make(Kind {
@@ -269,12 +275,16 @@ impl Gpu {
             buffer: Some(vertices.clone()),
             ..base("material", "surface", "material")
         });
-        let glass = make(Kind {
-            groups: &[f, t, s],
-            buffer: Some(vertices.clone()),
-            blend: true,
-            depth: over,
-            ..base("glass", "surface", "material")
+        // The far side of a thing first, so that its near side lies over it.
+        let glass = [wgpu::Face::Front, wgpu::Face::Back].map(|side| {
+            make(Kind {
+                groups: &[f, t, s],
+                buffer: Some(vertices.clone()),
+                blend: true,
+                cull: Some(side),
+                depth: over,
+                ..base("glass", "surface", "material")
+            })
         });
         let flat = make(Kind {
             groups: &[f, t],

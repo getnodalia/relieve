@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The picture as it gathers light, and as files.
 
+use crate::clean::Guide;
 use glam::Vec3;
 use relieve_scene::{RenderSettings, ToneMap};
 use std::io::Cursor;
@@ -16,6 +17,8 @@ pub struct Film {
     pub passes: u32,
     /// The sum of red, green, blue and how much of the pixel is covered, top row first.
     pub sum: Vec<[f32; 4]>,
+    /// What [`Film::clean`] goes by; nothing if it was not asked for.
+    pub(crate) guides: Vec<Guide>,
 }
 
 impl Film {
@@ -26,7 +29,15 @@ impl Film {
             height,
             passes: 0,
             sum: vec![[0.0; 4]; width as usize * height as usize],
+            guides: Vec::new(),
         }
+    }
+
+    /// A dark one that also gathers what [`Film::clean`] needs, which takes five times the memory.
+    pub fn to_clean(width: u32, height: u32) -> Film {
+        let mut film = Film::new(width, height);
+        film.guides = vec![Guide::default(); film.sum.len()];
+        film
     }
 
     /// The mean light of every pixel, with alpha; colours are multiplied by it.

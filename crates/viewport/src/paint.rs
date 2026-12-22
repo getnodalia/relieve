@@ -344,6 +344,8 @@ struct Item {
     chosen: Option<u32>,
     slots: Vec<Option<MaterialId>>,
     far: f32,
+    /// Whether its scale turns it inside out.
+    mirrored: bool,
 }
 
 impl Painter {
@@ -497,8 +499,16 @@ impl Painter {
                 pass.draw(0..4, 0..1);
             }
             if order.shading == Shading::Material {
-                pass.set_pipeline(&gpu.glass);
-                self.draw_materials(pass, things, &items, true);
+                for i in &items {
+                    let [mut far, mut near] = [&gpu.glass[0], &gpu.glass[1]];
+                    if i.mirrored {
+                        std::mem::swap(&mut far, &mut near);
+                    }
+                    for side in [far, near] {
+                        pass.set_pipeline(side);
+                        self.draw_materials(pass, things, std::slice::from_ref(i), true);
+                    }
+                }
             }
             if let (Some(c), Some(o)) = (&order.cage, &self.overlay) {
                 if let Some(i) = items.iter().find(|i| i.id == c.id) {
@@ -654,6 +664,7 @@ impl Painter {
                 chosen: chosen.then(|| push(*place, [value; 4])),
                 slots: d.slots.clone(),
                 far: eye.distance_squared(place.w_axis.truncate()),
+                mirrored: place.determinant() < 0.0,
             });
         }
         items.sort_by(|a, b| b.far.total_cmp(&a.far));
@@ -815,12 +826,20 @@ fn is_clear(m: &Material) -> bool {
     m.transmission > 0.0 || (m.alpha_mode == AlphaMode::Blend)
 }
 
+/// How many metres of the inside of a thing the working view takes it to have: it does not measure
+/// them, so what is tinted or cloudy looks about right for things of this size.
+const ACROSS: f32 = 0.3;
+
 fn skin_of(m: &Material, has: [bool; 4]) -> Skin {
     let bounce = ((m.ior - 1.0) / (m.ior + 1.0)).powi(2);
     let mut s = Skin::zeroed();
     // Glass lets the most through where it is not tinted by its own colour.
-    let alpha = m.alpha * (1.0 - 0.8 * m.transmission.clamp(0.0, 1.0));
-    s.base = f4(m.base_color, alpha);
+    let inside = m.inside();
+    let deep = (-inside.absorb * ACROSS).exp();
+    // A tint shows by covering more, as this view does not colour what is behind.
+    let clear = (0.2 + 0.5 * (1.0 - deep.min_element())).max(1.0 - (-inside.cloud * ACROSS).exp());
+    let alpha = m.alpha * (1.0 + (clear - 1.0) * m.transmission.clamp(0.0, 1.0));
+    s.base = f4(m.base_color * deep, alpha);
     let mode = match m.alpha_mode {
         _ if is_clear(m) => 2.0,
         AlphaMode::Mask(_) => 1.0,
@@ -828,6 +847,8 @@ fn skin_of(m: &Material, has: [bool; 4]) -> Skin {
     };
     s.emission = f4(m.emission * m.emission_strength, mode);
     s.rough = [m.roughness, m.metallic, bounce, m.normal_strength];
+    s.coat = [m.coat, m.coat_roughness, 0.0, 0.0];
+    s.sheen = f4(m.sheen, m.sheen_roughness);
     s.has = has.map(|h| f32::from(u8::from(h)));
     let all = [
         m.base_texture,

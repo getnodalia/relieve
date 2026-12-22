@@ -1,6 +1,6 @@
 # Parity matrix
 
-Matrix revision: 3 · Reviewed: 2026-12-22 · App version at review: 0.1.0-dev
+Matrix revision: 4 · Reviewed: 2026-12-22 · App version at review: 0.1.0-dev
 Method version: 1 · Targets: Blender (its user manual); no file or screen of it was compared
 Platforms verified: Linux (software rendering, no physical GPU)
 
@@ -23,12 +23,13 @@ programs, 4 an independent reference. No percentages are claimed at this revisio
 | Modifiers | functional | `modifier.*` | 1 | eleven kinds |
 | Booleans (join, cut, cross) | functional | `object.boolean`, modifier | 4 | closed solids that do not pass through themselves; 411 results had the volume another engine (Manifold) gives |
 | Unwrap, seams | functional | `uv.*` | 3 | pieces are moved, turned, scaled, joined and packed by hand or by command, but nothing is pinned or relaxed; 321 downloaded models were unwrapped, lengths off by 15% in the median |
-| Materials with textures | functional | `material.*` | 1 | no nodes, clear coat or volumes |
+| Materials with textures | functional | `material.*` | 1 | varnish, sheen, tinted glass and even smoke, checked against known results; no nodes, and no pictures for varnish, sheen or smoke |
 | Lights, cameras, sky | functional | `light.*`, `camera.*`, `world.set` | 1 | no environment pictures |
 | GPU view | functional | the window | 1 | not tried on a physical GPU |
-| Path traced stills, PNG and EXR | functional | `render.image`, `relieve-cli render` | 1 | CPU only, no denoising |
+| Path traced stills, PNG and EXR | functional | `render.image`, `relieve-cli render` | 1 | CPU only |
+| Noise removal | functional | `render.set` (`clean`) | 1 | finished pictures only; on one scene of ours the squared error fell 5 to 7 times against a picture of 2048 paths; not compared with other denoisers |
 | `.relieve` files, recovery | functional | `file.*` | 2 | |
-| glTF and GLB | functional | `file.import`, `file.export` | 4 | 82 downloaded files kept triangles, areas, pictures and texture maps; 1288 written files had no error in the glTF validator |
+| glTF and GLB | functional | `file.import`, `file.export` | 4 | 82 downloaded files kept triangles, areas, pictures and texture maps; 1288 written files had no error in the glTF validator (and later one of ours with varnish, sheen and volume); smoke has no place in glTF and is left out |
 | OBJ, STL, PLY | functional | `file.import`, `file.export` | 4 | 1206 downloaded files compared with trimesh and plyfile on the way in and out |
 | Sculpting, animation, nodes, simulation, USD, FBX | planned | | 0 | |
 
@@ -41,6 +42,7 @@ programs, 4 an independent reference. No percentages are claimed at this revisio
 
 ## Revision history
 
+- 2026-12-22, revision 4: varnish, sheen, tinted glass, smoke and noise removal.
 - 2026-12-22, revision 3: the texture map is edited by hand.
 - 2026-12-22, revision 2: booleans, seams, and real files compared with other programs.
 - 2026-12-22, revision 1: first matrix.

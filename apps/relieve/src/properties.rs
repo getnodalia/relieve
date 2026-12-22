@@ -906,6 +906,86 @@ impl App {
             let n = Number::new(1.0..=3.0, 0.005, 3);
             self.number_of(ui, look, &tr("Refraction"), m.ior, &n, (SET, "ior", &to));
         });
+        if m.transmission > 0.0 {
+            w::section(ui, look, &tr("Inside"), |ui| {
+                let mut v = m.thin;
+                if w::row(ui, look, &tr("Hollow"), |ui| {
+                    w::switch(ui, look, &tr("Hollow"), &mut v)
+                }) {
+                    self.run(SET, &with("thin", json!(v)));
+                }
+                if m.thin {
+                    w::hint(
+                        ui,
+                        look,
+                        &tr("Light goes straight through, as in a window or a bubble."),
+                    );
+                    return;
+                }
+                let mut c = m.depth_color.to_array();
+                if w::row(ui, look, &tr("Tint"), |ui| {
+                    w::tint(ui, look, "depth color", &mut c)
+                }) {
+                    let mut p = with("depthColor", json!(c));
+                    if m.depth <= 0.0 {
+                        // A tint alone would not show until its distance is set.
+                        p["depth"] = json!(0.1);
+                    }
+                    self.change(SET, p);
+                }
+                let n = Number::new(0.0..=1e4, 0.005, 3).unit(" m");
+                self.number_of(ui, look, &tr("Tinted at"), m.depth, &n, (SET, "depth", &to));
+                let n = Number::new(0.0..=1e4, 0.01, 2);
+                self.number_of(ui, look, &tr("Smoke"), m.cloud, &n, (SET, "cloud", &to));
+                if m.cloud > 0.0 {
+                    let n = Number::new(-0.95..=0.95, 0.01, 2);
+                    self.number_of(
+                        ui,
+                        look,
+                        &tr("Forward"),
+                        m.cloud_ahead,
+                        &n,
+                        (SET, "cloudAhead", &to),
+                    );
+                    if m.ior > 1.0 {
+                        w::hint(
+                            ui,
+                            look,
+                            &tr("For smoke or fog in the air, set Refraction to 1."),
+                        );
+                    }
+                }
+            });
+        }
+        w::section(ui, look, &tr("Varnish"), |ui| {
+            shares(self, ui, &tr("Amount"), "coat", m.coat);
+            if m.coat > 0.0 {
+                shares(
+                    self,
+                    ui,
+                    &tr("Roughness"),
+                    "coatRoughness",
+                    m.coat_roughness,
+                );
+            }
+        });
+        w::section(ui, look, &tr("Cloth"), |ui| {
+            let mut c = m.sheen.to_array();
+            if w::row(ui, look, &tr("Sheen"), |ui| {
+                w::tint(ui, look, "sheen", &mut c)
+            }) {
+                self.change(SET, with("sheen", json!(c)));
+            }
+            if m.sheen != glam::Vec3::ZERO {
+                shares(
+                    self,
+                    ui,
+                    &tr("Roughness"),
+                    "sheenRoughness",
+                    m.sheen_roughness,
+                );
+            }
+        });
         w::section(ui, look, &tr("Opacity"), |ui| {
             let names = [tr("Opaque"), tr("Cut out"), tr("See-through")];
             let on = match m.alpha_mode {
@@ -1155,6 +1235,12 @@ impl App {
                 r.bounces,
                 &Number::new(0.0..=32.0, 0.05, 0),
             );
+            let mut v = r.clean;
+            if w::row(ui, look, &tr("Remove noise"), |ui| {
+                w::switch(ui, look, &tr("Remove noise"), &mut v)
+            }) {
+                self.run(SET, &json!({"clean": v}));
+            }
         });
         w::section(ui, look, &tr("Color"), |ui| {
             let n = Number::new(-20.0..=20.0, 0.02, 2).unit(" EV");

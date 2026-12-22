@@ -90,6 +90,8 @@ pub struct RenderSettings {
     pub tone: ToneMap,
     /// Leaves the background out.
     pub transparent: bool,
+    /// Takes the noise out of the finished picture.
+    pub clean: bool,
 }
 
 impl Default for RenderSettings {
@@ -102,6 +104,7 @@ impl Default for RenderSettings {
             exposure: 0.0,
             tone: ToneMap::Filmic,
             transparent: false,
+            clean: true,
         }
     }
 }

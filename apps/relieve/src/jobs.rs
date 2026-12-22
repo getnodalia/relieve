@@ -117,7 +117,12 @@ impl Drop for Tracing {
 fn work(ctx: &egui::Context, o: &Order, shared: &Mutex<Shared>, stop: &AtomicBool) {
     let stage = Stage::new(&o.scene);
     lock(shared).warnings.clone_from(&stage.warnings);
-    let mut film = Film::new(o.view.width, o.view.height);
+    let clean = o.keep && o.scene.render.clean;
+    let mut film = if clean {
+        Film::to_clean(o.view.width, o.view.height)
+    } else {
+        Film::new(o.view.width, o.view.height)
+    };
     let mut shown = Instant::now();
     for i in 0..o.samples.max(1) {
         if !trace(&stage, &o.view, &mut film, o.scene.render.bounces, stop) {
@@ -134,6 +139,14 @@ fn work(ctx: &egui::Context, o: &Order, shared: &Mutex<Shared>, stop: &AtomicBoo
     }
     if film.passes > 0 {
         show(o, &film, shared);
+        if clean {
+            ctx.request_repaint();
+            // Whoever stops a render keeps what there is, and wants that clean too.
+            if let Some(f) = film.clean(&AtomicBool::new(false)) {
+                film = f;
+                show(o, &film, shared);
+            }
+        }
         if o.keep {
             lock(shared).film = Some(Arc::new(film));
         }

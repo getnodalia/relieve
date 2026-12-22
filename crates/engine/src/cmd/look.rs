@@ -99,7 +99,7 @@ pub(super) const LIST: &[Command] = &[
         Needs::Nothing,
         "width: pixels across; height: pixels down; samples: paths per pixel; \
          bounces: of the light; exposure: stops; tone: filmic or standard; \
-         transparent: without the background",
+         transparent: without the background; clean: without noise",
         |s, p| {
             let mut r = patched(&s.scene().render, p.0, &[])?;
             r.tidy();

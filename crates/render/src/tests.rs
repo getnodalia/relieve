@@ -28,6 +28,7 @@ fn middle(s: &mut Scene, size: u32, samples: u32) -> Vec3 {
     s.render.width = size;
     s.render.height = size;
     s.render.samples = samples;
+    s.render.clean = false;
     let film = render(s, &AtomicBool::new(false), |_, _| {}).unwrap();
     let light = film.light();
     let (a, b) = (size * 3 / 8, size * 5 / 8);
@@ -141,6 +142,55 @@ fn a_white_ball_in_white_light_cannot_be_seen() {
             },
             0.05,
         ),
+        (
+            "thin glass",
+            Material {
+                base_color: Vec3::ONE,
+                transmission: 1.0,
+                roughness: 0.2,
+                thin: true,
+                ..Material::default()
+            },
+            0.03,
+        ),
+        // Light turns inside until it finds a way out, and none is lost.
+        (
+            "white smoke",
+            Material {
+                base_color: Vec3::ONE,
+                transmission: 1.0,
+                ior: 1.0,
+                cloud: 1.5,
+                cloud_ahead: 0.5,
+                ..Material::default()
+            },
+            0.03,
+        ),
+        (
+            "varnished metal",
+            Material {
+                base_color: Vec3::ONE,
+                metallic: 1.0,
+                roughness: 0.3,
+                coat: 1.0,
+                coat_roughness: 0.1,
+                ..Material::default()
+            },
+            0.06,
+        ),
+        // Its dull part loses what plastic does, below.
+        (
+            "white cloth",
+            Material {
+                base_color: Vec3::ONE,
+                ior: 1.0,
+                roughness: 1.0,
+                sheen: Vec3::ONE,
+                sheen_roughness: 0.5,
+                ..Material::default()
+            },
+            0.08,
+        ),
         // The coat takes light from the body on its way out and in, and what it turns back
         // inside is not followed: a few parts in a hundred go missing.
         (
@@ -168,6 +218,11 @@ fn a_white_ball_in_white_light_cannot_be_seen() {
 
 /// A floor seen from straight above, where the light of the lamp above it is known.
 fn floor_under(l: Light, high: f32) -> f32 {
+    floor_through(l, high, None)
+}
+
+/// The same with a slab of something half a metre thick between both.
+fn floor_through(l: Light, high: f32, slab: Option<Material>) -> f32 {
     let mut s = Scene::new();
     flat_world(&mut s, 0.0);
     put(
@@ -188,6 +243,11 @@ fn floor_under(l: Light, high: f32) -> f32 {
         Transform::at(Vec3::Z * high),
         None,
     );
+    if let Some(m) = slab {
+        let mut b = relieve_mesh::cube(1.0);
+        b.transform(glam::Mat4::from_scale(Vec3::new(1.0, 1.0, 0.5)));
+        put(&mut s, b, Transform::at(Vec3::Z), m);
+    }
     // From one side, so that the lamp is not in the way, at a very small patch.
     eye(&mut s, Vec3::new(3.0, 0.0, 4.0), 5000.0);
     middle(&mut s, 16, 256).x
@@ -219,6 +279,57 @@ fn lamps_give_the_light_they_should() {
     };
     let p = floor_under(lamp(sheet, 100.0), 4.0);
     near(p, dull * 100.0 / (PI * 16.0), 0.01, "area");
+}
+
+#[test]
+fn what_is_inside_takes_the_light_it_should() {
+    let sun = Light {
+        kind: LightKind::Sun { angle: 0.1 },
+        color: Vec3::ONE,
+        power: 3.0,
+    };
+    let ball = Light {
+        kind: LightKind::Point { radius: 0.01 },
+        color: Vec3::ONE,
+        power: 100.0,
+    };
+    let black_smoke = Material {
+        base_color: Vec3::ZERO,
+        transmission: 1.0,
+        ior: 1.0,
+        cloud: 2.0,
+        ..Material::default()
+    };
+    for l in [sun, ball] {
+        let open = floor_under(l, 2.0);
+        let got = floor_through(l, 2.0, Some(black_smoke.clone()));
+        near(got / open, (-1.0f32).exp(), 0.02, "through smoke");
+    }
+    // A pane of tinted glass between the eye and white light: each side reflects a part.
+    let mut s = Scene::new();
+    flat_world(&mut s, 1.0);
+    let mut pane = relieve_mesh::cube(1.0);
+    pane.transform(glam::Mat4::from_scale(Vec3::new(40.0, 0.5, 40.0)));
+    put(
+        &mut s,
+        pane,
+        Transform::default(),
+        Material {
+            base_color: Vec3::ONE,
+            roughness: 0.0,
+            transmission: 1.0,
+            depth: 0.25,
+            depth_color: Vec3::new(0.5, 1.0, 0.25),
+            ..Material::default()
+        },
+    );
+    eye(&mut s, Vec3::new(0.0, -5.0, 0.0), 1000.0);
+    s.render.bounces = 24;
+    let c = middle(&mut s, 16, 2048);
+    let want = |t: f32| 0.04 + 0.96 * 0.96 * t / (1.0 - 0.04 * t);
+    near(c.y, 1.0, 0.01, "what is not tinted");
+    near(c.x, want(0.25), 0.03, "half every quarter of a metre");
+    near(c.z, want(0.0625), 0.03, "a quarter every quarter");
 }
 
 #[test]
@@ -339,4 +450,134 @@ fn it_stops_when_told_and_says_what_is_missing() {
     assert!(render(&s, &AtomicBool::new(false), |_, _| {}).is_err());
     eye(&mut s, Vec3::X * 3.0, 50.0);
     assert!(render(&s, &AtomicBool::new(true), |_, _| {}).is_err());
+}
+
+/// A room with something of everything in it, seen in a small picture.
+fn still_life(width: u32, height: u32) -> Scene {
+    let mut s = Scene::new();
+    flat_world(&mut s, 0.15);
+    let floor = relieve_mesh::cube(1.0);
+    let part = |s: &mut Scene, at: [f32; 3], size: [f32; 3], m: Material| {
+        let mut b = floor.clone();
+        b.transform(glam::Mat4::from_scale(Vec3::from(size)));
+        put(s, b, Transform::at(Vec3::from(at)), m);
+    };
+    let plain = |c: [f32; 3], roughness: f32| Material {
+        base_color: Vec3::from(c),
+        roughness,
+        ..Material::default()
+    };
+    part(
+        &mut s,
+        [0.0, 0.0, -0.05],
+        [8.0, 8.0, 0.1],
+        plain([0.7, 0.68, 0.62], 0.8),
+    );
+    part(
+        &mut s,
+        [0.0, 2.5, 2.0],
+        [8.0, 0.1, 4.0],
+        plain([0.6, 0.25, 0.2], 0.9),
+    );
+    for i in 0..8 {
+        // Fine stripes, which must not be taken for noise.
+        let x = i as f32 * 0.12 - 1.9;
+        part(
+            &mut s,
+            [x, 2.4, 1.0],
+            [0.06, 0.05, 2.0],
+            plain([0.1, 0.2, 0.5], 0.5),
+        );
+    }
+    let ball = |s: &mut Scene, x: f32, y: f32, m: Material| {
+        put(
+            s,
+            relieve_mesh::uv_sphere(0.5, 48, 24),
+            Transform::at(Vec3::new(x, y, 0.5)),
+            m,
+        );
+    };
+    let mut metal = plain([0.9, 0.7, 0.4], 0.25);
+    metal.metallic = 1.0;
+    ball(&mut s, -1.2, 0.0, metal);
+    let mut glass = plain([1.0; 3], 0.0);
+    glass.transmission = 1.0;
+    ball(&mut s, 0.0, -0.4, glass);
+    let mut car = plain([0.6, 0.05, 0.05], 0.6);
+    car.coat = 1.0;
+    ball(&mut s, 1.2, 0.0, car);
+    s.add(
+        "Lamp",
+        ObjectKind::Light(Light {
+            kind: LightKind::Point { radius: 0.4 },
+            color: Vec3::ONE,
+            power: 400.0,
+        }),
+        Transform::at(Vec3::new(-2.0, -2.0, 4.0)),
+        None,
+    );
+    eye(&mut s, Vec3::new(0.0, -6.0, 1.2), 45.0);
+    (s.render.width, s.render.height) = (width, height);
+    s
+}
+
+/// The mean squared difference as the eye sees it.
+fn off(a: &Film, b: &Film) -> f32 {
+    let s = relieve_scene::RenderSettings::default();
+    let (a, b) = (a.pixels(&s), b.pixels(&s));
+    let sum: f32 = a
+        .iter()
+        .zip(&b)
+        .map(|(a, b)| (f32::from(*a) - f32::from(*b)).powi(2))
+        .sum();
+    sum / a.len() as f32
+}
+
+fn shot(s: &mut Scene, samples: u32, clean: bool) -> Film {
+    s.render.samples = samples;
+    s.render.clean = clean;
+    render(s, &AtomicBool::new(false), |_, _| {}).unwrap()
+}
+
+#[test]
+fn cleaning_brings_a_picture_nearer_to_the_true_one() {
+    let mut s = still_life(160, 90);
+    let truth = shot(&mut s, 1024, false);
+    for n in [8, 32] {
+        let (rough, clean) = (shot(&mut s, n, false), shot(&mut s, n, true));
+        let (was, is) = (off(&rough, &truth), off(&clean, &truth));
+        assert!(is < was * 0.5, "{n} paths: {was} became {is}");
+        // And brings no light and takes none.
+        let all = |f: &Film| f.light().iter().map(|p| p[0] + p[1] + p[2]).sum::<f32>();
+        near(all(&clean) / all(&rough), 1.0, 0.02, "light");
+    }
+}
+
+#[test]
+#[ignore = "a measurement, with pictures to look at"]
+fn measure_cleaning() {
+    let mut s = still_life(960, 540);
+    let truth = shot(&mut s, 2048, false);
+    let to = std::env::temp_dir().join("clean");
+    std::fs::create_dir_all(&to).unwrap();
+    let save = |f: &Film, name: &str| {
+        let png = encode_png(f, &relieve_scene::RenderSettings::default()).unwrap();
+        std::fs::write(to.join(name), png).unwrap();
+    };
+    save(&truth, "truth.png");
+    for n in [8, 32, 128] {
+        let t = std::time::Instant::now();
+        let rough = shot(&mut s, n, false);
+        let a = t.elapsed();
+        let clean = shot(&mut s, n, true);
+        println!(
+            "{n}: {:.2} became {:.2}; {:.1} s, {:.1} s with cleaning",
+            off(&rough, &truth),
+            off(&clean, &truth),
+            a.as_secs_f32(),
+            (t.elapsed() - a).as_secs_f32()
+        );
+        save(&rough, &format!("{n}-rough.png"));
+        save(&clean, &format!("{n}-clean.png"));
+    }
 }

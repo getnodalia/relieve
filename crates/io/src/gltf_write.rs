@@ -222,6 +222,35 @@ impl Writer {
                 "KHR_materials_transmission",
                 json!({ "transmissionFactor": m.transmission }),
             );
+            // Without this it would be a pane. How thick it is only helps programs that do not
+            // follow light through it, and is not known here.
+            if !m.thin {
+                let mut v = json!({ "thicknessFactor": if m.depth > 0.0 { m.depth } else { 0.1 } });
+                if m.depth > 0.0 {
+                    v["attenuationDistance"] = json!(m.depth);
+                    v["attenuationColor"] = json!(m.depth_color.to_array());
+                }
+                add("KHR_materials_volume", v);
+                // An inside needs a closed surface, which is seen from both sides anyway.
+                out["doubleSided"] = json!(false);
+            }
+        }
+        if m.coat > 0.0 {
+            add(
+                "KHR_materials_clearcoat",
+                json!({
+                    "clearcoatFactor": m.coat, "clearcoatRoughnessFactor": m.coat_roughness
+                }),
+            );
+        }
+        if m.sheen != Vec3::ZERO {
+            add(
+                "KHR_materials_sheen",
+                json!({
+                    "sheenColorFactor": m.sheen.to_array(),
+                    "sheenRoughnessFactor": m.sheen_roughness
+                }),
+            );
         }
         if !ext.is_empty() {
             out["extensions"] = Value::Object(ext);

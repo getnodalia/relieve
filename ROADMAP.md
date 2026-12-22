@@ -9,7 +9,7 @@ left before a first release is checking it on real files from other programs and
 ## Next
 
 - Pinning and relaxing parts of a texture map.
-- Clear coat, sheen and volumes in materials; denoising in renders.
+- Materials from nodes; pictures of the sky all around as light.
 - Units and measuring.
 - Installable packages for Linux, macOS and Windows, updates and a web page.
 

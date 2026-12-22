@@ -13,7 +13,9 @@ mod scene;
 
 pub use eval::{Evaluated, Evaluator};
 pub use file::{from_bytes, load, save, to_bytes, write_atomic, FileError, EXTENSION};
-pub use material::{AlphaMode, Image, ImageId, Material, MaterialId, Pixels, Texture, Wrap};
+pub use material::{
+    AlphaMode, Image, ImageId, Inside, Material, MaterialId, Pixels, Texture, Wrap,
+};
 pub use object::{
     Camera, CameraKind, Light, LightKind, MeshData, Object, ObjectId, ObjectKind, Transform,
 };

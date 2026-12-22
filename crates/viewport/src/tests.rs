@@ -295,3 +295,93 @@ fn every_way_of_drawing_works() {
         }
     }
 }
+
+/// The light of a picture of one ball with this material, row after row.
+fn ball(gpu: &(wgpu::Device, wgpu::Queue), m: relieve_scene::Material) -> Vec<f32> {
+    let mut s = Scene::new();
+    let id = s.add_material(m);
+    let mut d = MeshData::new(relieve_mesh::uv_sphere(1.0, 48, 24));
+    d.slots = vec![Some(id)];
+    s.add("Ball", ObjectKind::Mesh(d), Transform::default(), None);
+    s.add(
+        "Lamp",
+        ObjectKind::Light(relieve_scene::Light {
+            kind: relieve_scene::LightKind::Point { radius: 0.1 },
+            color: Vec3::ONE,
+            power: 300.0,
+        }),
+        Transform::at(Vec3::new(-3.0, -3.0, 3.0)),
+        None,
+    );
+    let size = Vec2::new(200.0, 200.0);
+    let eye = Eye {
+        distance: 6.0,
+        ..Eye::default()
+    };
+    let view = eye.view(size);
+    let order = Order {
+        scene: &s,
+        view: &view,
+        scale: 1.0,
+        shading: Shading::Material,
+        colors: COLORS,
+        selected: &[],
+        cage: None,
+        marks: &Marks::of(&s, None, |_| 1.0),
+        grid: false,
+        plane: [Vec3::X, Vec3::Y],
+        through: false,
+    };
+    let mut painter = Painter::new(gpu.0.clone(), gpu.1.clone());
+    let (t, _) = painter.paint(&mut Evaluator::default(), &order);
+    let px = read(&gpu.0, &gpu.1, &t.clone());
+    px.chunks(4)
+        .map(|p| f32::from(p[0]) + f32::from(p[1]) + f32::from(p[2]))
+        .collect()
+}
+
+#[test]
+fn what_lies_over_and_in_a_surface_shows() {
+    use relieve_scene::Material;
+    let Some(gpu) = device() else {
+        eprintln!("skipped: this machine has no GPU, not even one in software");
+        return;
+    };
+    let dark = Material {
+        base_color: Vec3::splat(0.02),
+        roughness: 1.0,
+        ..Material::default()
+    };
+    let top = |v: &[f32]| v[60 * 200..140 * 200].iter().copied().fold(0.0, f32::max);
+    let sum = |v: &[f32]| v.iter().sum::<f32>();
+    let plain = ball(&gpu, dark.clone());
+    let varnished = ball(
+        &gpu,
+        Material {
+            coat: 1.0,
+            ..dark.clone()
+        },
+    );
+    assert!(sum(&varnished) != sum(&plain) && top(&varnished) >= top(&plain));
+    let cloth = ball(
+        &gpu,
+        Material {
+            sheen: Vec3::ONE,
+            ..dark.clone()
+        },
+    );
+    assert!(sum(&cloth) > sum(&plain) * 1.02);
+    // The denser, the less of the bright background comes through.
+    let smoke = |cloud| {
+        sum(&ball(
+            &gpu,
+            Material {
+                transmission: 1.0,
+                ior: 1.0,
+                cloud,
+                ..dark.clone()
+            },
+        ))
+    };
+    assert!(smoke(20.0) < smoke(2.0) && smoke(2.0) < smoke(0.0));
+}

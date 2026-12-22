@@ -71,6 +71,7 @@ Click to keep it, Esc to leave it as it was. X and Y for a direction, or type an
 Click to keep it, Esc to leave it as it was. X, Y and Z for an axis, or type an amount.	Clic para dejarlo así, Esc para volver a como estaba. X, Y y Z para un eje, o escribe una cantidad.
 Close	Cerrar
 Closed	Cerrada
+Cloth	Tela
 Color	Color
 Colors	Colores
 Colours, language and size of the window.	Los colores, el idioma y el tamaño de la ventana.
@@ -132,8 +133,10 @@ Flip sideways	Voltear de lado a lado
 Flip up and down	Voltear de arriba abajo
 Focal length	Distancia focal
 Focus	Enfoque
+For smoke or fog in the air, set Refraction to 1.	Para humo o niebla en el aire, pon Refracción a 1.
 Forget	Olvidar
 Forget recent files	Olvidar los archivos recientes
+Forward	Hacia delante
 Frame all	Encuadrar todo
 Frame selected	Encuadrar lo seleccionado
 From the front, the top and the other sides there is no perspective, as in drawings.	Desde delante, desde arriba y desde los otros lados no hay perspectiva, como en los planos.
@@ -149,6 +152,7 @@ Ground	Suelo
 Handles on the selection	Tiradores en la selección
 Height	Alto
 Hide	Ocultar
+Hollow	Hueco
 Home	Inicio
 Home key	Inicio
 Horizon	Horizonte
@@ -166,6 +170,7 @@ In steps	A saltos
 In the view	En la vista
 Ink glaze	Esmalte tinta
 Inset faces	Insertar caras
+Inside	Interior
 Intersect	Intersecar
 Invert	Invertir
 It shows	Enseña
@@ -185,6 +190,7 @@ Less movement	Menos movimiento
 Levels	Niveles
 Light	Luz
 Light background	Claro
+Light goes straight through, as in a window or a bubble.	La luz pasa recta, como en una ventana o una pompa.
 Light theme	Claro
 Limestone	Caliza
 Linked	Conectado
@@ -295,6 +301,7 @@ Relieve closed without saving a scene. There is a safety copy of it.	Relieve se 
 Relieve scenes	Escenas de Relieve
 Remove from recent files	Quitar de los recientes
 Remove modifier	Quitar modificador
+Remove noise	Quitar el ruido
 Render	Render
 Render image	Renderizar imagen
 Rendered	Renderizado
@@ -348,6 +355,7 @@ Shade smooth	Sombreado suave
 Shading	Sombreado
 Sharp above	Marcada a partir de
 Sharp edges	Aristas marcadas
+Sheen	Brillo de tela
 Shift	Mayús
 Shift + X, Y, Z	Mayús + X, Y, Z
 Shift + middle button	Mayús + botón central
@@ -362,6 +370,7 @@ Sky	Cielo
 Slate	Pizarra
 Slide	Deslizar
 Slowly	Despacio
+Smoke	Humo
 Smooth	Suavizar
 Smooth vertices	Suavizar vértices
 Soft edge	Borde suave
@@ -416,6 +425,8 @@ This has the plain material. Add one to give it a color.	Tiene el material simpl
 Three vases	Tres jarrones
 Threshold	Umbral
 Times	Veces
+Tint	Tinte
+Tinted at	Teñido a
 To the inside	Hacia dentro
 Tone	Tono
 Top	Arriba
@@ -444,6 +455,7 @@ Unwrapped	Desplegada
 Up	Arriba
 Use this camera	Usar esta cámara
 Usual sizes	Tamaños habituales
+Varnish	Barniz
 Version {}	Versión {}
 Vertices	Vértices
 View	Ver

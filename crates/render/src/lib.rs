@@ -5,12 +5,14 @@
 //! lights. A [`View`] says from where and how large. [`trace`] adds one light path per pixel to a
 //! [`Film`]; calling it again makes the picture cleaner, so a window can show it as it comes.
 //!
-//! What it does: rough and smooth plastic, metal and glass, pictures on them, normal maps, soft
-//! shadows from every light and from glowing surfaces, depth of field, and a sky. Light that has
+//! What it does: rough and smooth plastic, metal and glass, varnish and the sheen of cloth over
+//! them, tinted glass and smoke, pictures on surfaces, normal maps, soft shadows from every light and from glowing surfaces, depth of field, and a sky. Light that has
 //! bounced is limited to [`INDIRECT_LIMIT`] per path, which trades a little of the brightest
-//! reflections of reflections for far fewer specks.
+//! reflections of reflections for far fewer specks. [`Film::clean`] takes the noise that is left
+//! out of a finished picture.
 
 mod bvh;
+mod clean;
 mod film;
 mod lights;
 mod sample;
@@ -34,9 +36,13 @@ pub fn render(
 ) -> Result<Film, String> {
     let view = View::of_camera(scene)?;
     let stage = Stage::new(scene);
-    let mut film = Film::new(view.width, view.height);
     let mut settings = scene.render;
     settings.tidy();
+    let mut film = if settings.clean {
+        Film::to_clean(view.width, view.height)
+    } else {
+        Film::new(view.width, view.height)
+    };
     for i in 0..settings.samples {
         if !trace(&stage, &view, &mut film, settings.bounces, stop) {
             break;
@@ -45,6 +51,12 @@ pub fn render(
     }
     if film.passes == 0 {
         return Err("the render was stopped before the first sample".into());
+    }
+    if settings.clean {
+        // Stopped or not, what there is gets cleaned.
+        if let Some(clean) = film.clean(&AtomicBool::new(false)) {
+            film = clean;
+        }
     }
     Ok(film)
 }
