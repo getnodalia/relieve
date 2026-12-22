@@ -52,6 +52,7 @@ impl Mesh {
     pub fn triangulated(&self) -> Mesh {
         let mut out = Mesh {
             positions: self.positions.clone(),
+            seams: self.seams.clone(),
             ..Mesh::default()
         };
         for f in 0..self.face_count() {

@@ -8,6 +8,7 @@ mod assets;
 mod chrome;
 mod control;
 mod dialogs;
+mod flat;
 mod gesture;
 mod home;
 mod i18n;

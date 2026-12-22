@@ -415,6 +415,7 @@ impl App {
                 self.run("object.shade", &json!({"smooth": i == 1, "angle": 40}));
             }
             let maps = [
+                ("seams", "By its seams"),
                 ("charts", "Charts"),
                 ("box", "Box"),
                 ("planar", "Flat, from above"),
@@ -436,6 +437,9 @@ impl App {
                 if let Some(m) = i.checked_sub(1).and_then(|i| maps.get(i)) {
                     self.run("uv.unwrap", &json!({"method": m.0}));
                 }
+            }
+            if from.has_uvs() {
+                crate::flat::show(ui, look, &from);
             }
         });
     }

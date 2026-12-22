@@ -56,6 +56,7 @@ Bowl	Cuenco
 Box	Caja
 Brass	Latón
 Bridge edge loops	Unir bucles de aristas
+By its seams	Por sus costuras
 Camera	Cámara
 Cancel	Cancelar
 Celadon glaze	Esmalte celadón
@@ -65,6 +66,7 @@ Choose…	Elegir…
 Circle	Círculo
 Clean	Limpia
 Clear recent files	Vaciar los recientes
+Clear seam	Quitar costura
 Click to keep it, Esc to leave it as it was. X, Y and Z for an axis, or type an amount.	Clic para dejarlo así, Esc para volver a como estaba. X, Y y Z para un eje, o escribe una cantidad.
 Close	Cerrar
 Closed	Cerrada
@@ -107,6 +109,7 @@ Empty	Vacío
 Empty scene	Escena vacía
 Enter	Intro
 Even	Equilibrada
+Even out	Igualar tamaños
 Exported	Exportado
 Export…	Exportar…
 Exposure	Exposición
@@ -185,6 +188,7 @@ Location	Posición
 Long	Largo
 Loop cut	Corte en bucle
 Margin	Margen
+Mark seam	Marcar costura
 Material	Material
 Material of the cut	Material del corte
 Materials	Materiales
@@ -304,6 +308,7 @@ Save the changes?	¿Guardar los cambios?
 Saved	Guardado
 Scale	Escala
 Scenes and models	Escenas y modelos
+Seams	Costuras
 Search	Buscar
 Search the scene	Buscar en la escena
 See through	Ver a través

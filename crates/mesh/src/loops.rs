@@ -200,6 +200,9 @@ pub fn loop_cut(
         }
         out.push_face(&verts, &vuv, slot, smooth);
     }
+    out.follow_seams(mesh, |(a, b)| {
+        along(a, b).into_iter().map(|v| v.0).collect()
+    });
     out.check()?;
     Ok((out, fresh))
 }

@@ -327,6 +327,7 @@ impl App {
             "ui.unite" => self.run("object.boolean", &json!({ "operation": "union" })),
             "ui.subtract" => self.run("object.boolean", &json!({ "operation": "difference" })),
             "ui.intersect" => self.run("object.boolean", &json!({ "operation": "intersection" })),
+            "ui.clearSeam" => self.run("uv.markSeam", &json!({ "clear": true })),
             "ui.shadeFlat" => self.run("object.shade", &json!({ "smooth": false })),
             id => self.run(id, &Value::Null),
         }

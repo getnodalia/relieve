@@ -115,6 +115,10 @@ pub(super) const LIST: &[Command] = &[
             take_edges(s, relieve_mesh::modifier::sharp_edges(&mesh, angle))
         },
     ),
+    pick("select.seams", "Seams", "", Needs::EditMode, "", |s, _| {
+        let (mesh, _) = edited(s)?;
+        take_edges(s, mesh.seams().clone())
+    }),
     pick(
         "select.vertexMode",
         "Vertices",

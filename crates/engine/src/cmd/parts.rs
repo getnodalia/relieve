@@ -196,14 +196,26 @@ pub(super) const LIST: &[Command] = &[
         },
     ),
     edit(
+        "uv.markSeam",
+        "Mark seam",
+        "Mesh",
+        "",
+        Needs::EditMode,
+        "clear: takes the mark off instead (false); from: selection, or map for every edge the \
+         texture map comes apart at (selection)",
+        seam,
+    ),
+    edit(
         "uv.unwrap",
         "Unwrap",
         "Mesh",
         "U",
         Needs::Mesh,
-        "method: charts, box, planar or sphere (charts); angle: where charts split, in degrees \
-         (66); margin: between charts, as a share of the picture (0.01); scale: of a box, in \
-         pictures per metre (1); direction: of a planar one ([0, 0, 1])",
+        "method: seams, charts, box, planar or sphere (seams where there are any, else charts); \
+         even: rounds that even out the sizes between seams, 0 to keep the angles instead (10); \
+         angle: where charts split, in degrees (66); margin: between charts, as a share of the \
+         picture (0.01); scale: of a box, in pictures per metre (1); direction: of a planar one \
+         ([0, 0, 1])",
         unwrap,
     )
     .adjustable(),
@@ -347,8 +359,28 @@ fn separate(s: &mut Session, _: Params<'_>) -> Done {
     Ok(json!({ "object": new }))
 }
 
+fn seam(s: &mut Session, p: Params<'_>) -> Done {
+    let on = !p.flag("clear", false)?;
+    let mut m = (*s.editing()?.1.mesh).clone();
+    let edges = match p.choice("from", &["selection", "map"])? {
+        "map" => mesh::map_borders(&m),
+        _ => s.parts().edges.clone(),
+    };
+    if edges.is_empty() {
+        return Err("select the edges to mark".into());
+    }
+    m.mark_seams(edges, on);
+    let seams = m.seams().len();
+    s.put_mesh(m)?;
+    Ok(json!({ "seams": seams }))
+}
+
 fn unwrap(s: &mut Session, p: Params<'_>) -> Done {
-    let method = p.choice("method", &["charts", "box", "planar", "sphere"])?;
+    let method = match p.get("method") {
+        Some(_) => p.choice("method", &["seams", "charts", "box", "planar", "sphere"])?,
+        None => "",
+    };
+    let even = p.count("even", 10, 0, 100)?;
     let angle = p.f32("angle", 66.0)?.clamp(1.0, 180.0).to_radians();
     let margin = p.f32("margin", 0.01)?.clamp(0.0, 0.2);
     let scale = p.size("scale", 1.0)?;
@@ -357,10 +389,22 @@ fn unwrap(s: &mut Session, p: Params<'_>) -> Done {
         Mode::Edit(id) => vec![id],
         Mode::Object => s.selected().to_vec(),
     };
+    let mut flat = mesh::Flat::default();
     for id in ids {
         if let Some(d) = s.scene_mut().object_mut(id).and_then(|o| o.mesh_mut()) {
             let mut m = (*d.mesh).clone();
-            match method {
+            let how = match method {
+                "" if m.seams().is_empty() => "charts",
+                "" => "seams",
+                m => m,
+            };
+            match how {
+                "seams" => {
+                    let one = mesh::unwrap_seams(&mut m, even, margin)?;
+                    flat.charts += one.charts;
+                    flat.cuts += one.cuts;
+                    flat.stretch = flat.stretch.max(one.stretch);
+                }
                 "box" => mesh::unwrap_box(&mut m, scale),
                 "planar" => mesh::unwrap_planar(&mut m, dir),
                 "sphere" => mesh::unwrap_sphere(&mut m),
@@ -370,5 +414,8 @@ fn unwrap(s: &mut Session, p: Params<'_>) -> Done {
             d.mesh = Arc::new(m);
         }
     }
-    Ok(Value::Null)
+    if flat.charts == 0 {
+        return Ok(Value::Null);
+    }
+    Ok(json!({ "charts": flat.charts, "cuts": flat.cuts, "stretch": flat.stretch }))
 }

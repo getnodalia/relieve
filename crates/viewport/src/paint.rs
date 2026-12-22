@@ -42,6 +42,8 @@ pub struct Colors {
     pub axis_y: [f32; 3],
     /// What is selected.
     pub accent: [f32; 3],
+    /// Where a texture map may come apart.
+    pub seam: [f32; 3],
     /// Lines, lamps and cameras that are not.
     pub ink: [f32; 3],
     /// The clay, linear.
@@ -237,11 +239,15 @@ impl Overlay {
         let p = mesh.positions();
         let at = |v: u32| p[v as usize];
         let (on, off) = (bytes_of(colors.accent, 1.0), bytes_of(colors.ink, 0.8));
+        let seam = bytes_of(colors.seam, 1.0);
         let mut ink = Vec::with_capacity(cage.topo.edges.len());
         for e in &cage.topo.edges {
-            let (chosen, thick) = match sel.edges.contains(&e.key) {
-                true => (on, 2.2),
-                false => (off, 1.0),
+            let (chosen, thick) = if sel.edges.contains(&e.key) {
+                (on, 2.2)
+            } else if mesh.seams().contains(&e.key) {
+                (seam, 2.6)
+            } else {
+                (off, 1.0)
             };
             ink.push(Capsule::line(at(e.key.0), at(e.key.1), thick, chosen));
         }

@@ -263,6 +263,35 @@ fn solids_combine_and_keep_their_materials() {
 }
 
 #[test]
+fn seams_decide_where_the_map_comes_apart() {
+    let mut s = new();
+    run(
+        &mut s,
+        "file.new",
+        json!({"start": "empty", "discard": true}),
+    );
+    run(&mut s, "object.add", json!({"kind": "cylinder"}));
+    run(&mut s, "mode.toggle", json!({}));
+    run(&mut s, "select.sharp", json!({"angle": 60}));
+    assert_eq!(run(&mut s, "uv.markSeam", json!({}))["seams"], 64);
+    let flat = run(&mut s, "uv.unwrap", json!({}));
+    assert_eq!((&flat["charts"], &flat["cuts"]), (&json!(3), &json!(1)));
+    assert!(flat["stretch"].as_f64().unwrap() < 1e-4);
+    // The cut it had to add can be kept.
+    let all = run(&mut s, "uv.markSeam", json!({"from": "map"}));
+    assert_eq!(all["seams"], 65);
+    run(&mut s, "select.seams", json!({}));
+    assert_eq!(s.parts().edges.len(), 65);
+    let copy = relieve_scene::from_bytes(&relieve_scene::to_bytes(s.scene()).unwrap());
+    let kept = copy.unwrap().objects[0].mesh().unwrap().mesh.clone();
+    assert_eq!(kept.seams().len(), 65);
+    assert_eq!(
+        run(&mut s, "uv.markSeam", json!({"clear": true}))["seams"],
+        0
+    );
+}
+
+#[test]
 fn a_boolean_modifier_follows_the_other_object() {
     let mut s = new();
     let tool = run(&mut s, "object.add", json!({"location": [1, 1, 1]}));
@@ -450,6 +479,7 @@ fn random_work_stays_sound_and_can_be_undone() {
         ("mesh.flip", json!({})),
         ("mesh.outside", json!({})),
         ("mesh.loopCut", json!({"cuts": 2})),
+        ("uv.markSeam", json!({})),
         ("uv.unwrap", json!({})),
         (
             "transform.move",

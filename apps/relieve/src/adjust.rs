@@ -119,8 +119,22 @@ pub fn fields(last: &Last) -> Vec<Field> {
             f("times", "Times", Count(1, 100), json!(1)),
         ],
         "uv.unwrap" => {
-            let how = p["method"].as_str().unwrap_or("charts");
+            // Left to itself it says how it went when it went by the seams.
+            let how = match p["method"].as_str() {
+                Some(m) => m,
+                None if last.result["charts"].is_u64() => "seams",
+                None => "charts",
+            };
             match how {
+                "seams" => vec![
+                    f("even", "Even out", Count(0, 100), json!(10)),
+                    f(
+                        "margin",
+                        "Margin",
+                        Kind::Number(Number::new(0.0..=0.2, 0.001, 3)),
+                        json!(0.01),
+                    ),
+                ],
                 "charts" => vec![
                     f("angle", "Split above", turn(), json!(66)),
                     f(
@@ -205,6 +219,7 @@ mod tests {
                 for more in [json!({}), json!({"kind": kind, "by": 1, "distance": 1})] {
                     let last = Last {
                         id: c.id,
+                        result: json!(null),
                         params: more,
                     };
                     for f in fields(&last) {

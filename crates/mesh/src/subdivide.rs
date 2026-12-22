@@ -108,6 +108,7 @@ pub fn subdivide_faces(
             }
         }
     }
+    out.follow_seams(mesh, |e| mids.get(&e).copied().into_iter().collect());
     out.check()?;
     Ok((out, fresh))
 }
@@ -192,7 +193,14 @@ fn refine(mesh: &Mesh, simple: bool) -> Mesh {
         normals: Vec::new(),
         materials: Vec::with_capacity(nc),
         smooth: Vec::with_capacity(nc),
+        seams: Default::default(),
     };
+    out.follow_seams(mesh, |e| {
+        topo.edge_index(e)
+            .map(|i| (nv + i) as u32)
+            .into_iter()
+            .collect()
+    });
     for f in 0..nf {
         let (face, uvs) = (mesh.face(f), mesh.face_uvs(f));
         let n = face.len();

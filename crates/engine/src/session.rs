@@ -42,6 +42,8 @@ pub struct Last {
     pub id: &'static str,
     /// What it ran with.
     pub params: Value,
+    /// What it answered.
+    pub result: Value,
 }
 
 /// A document and its history.
@@ -221,6 +223,7 @@ impl Session {
             self.last = c.adjustable.then(|| Last {
                 id: c.id,
                 params: params.clone(),
+                result: out.clone(),
             });
         }
         Ok(out)
@@ -307,6 +310,7 @@ impl Session {
                 self.last = Some(Last {
                     id: last.id,
                     params: params.clone(),
+                    result: v.clone(),
                 });
                 Ok(v)
             }
@@ -357,7 +361,8 @@ impl Session {
     }
 
     /// Puts a new mesh in the object being edited.
-    pub(crate) fn put_mesh(&mut self, mesh: Mesh) -> Result<Arc<Mesh>, EngineError> {
+    pub(crate) fn put_mesh(&mut self, mut mesh: Mesh) -> Result<Arc<Mesh>, EngineError> {
+        mesh.drop_lost_seams();
         mesh.check()?;
         let (id, _) = self.editing()?;
         let mesh = Arc::new(mesh);

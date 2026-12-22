@@ -34,10 +34,11 @@ pub const OWN: &[(&str, &str, &str, &str)] = &[
 
 /// Commands with a word said: id, the command it stands for, and label. Each comes in the menus
 /// after the command that goes with it.
-pub const SAID: [(&str, &str, &str); 4] = [
+pub const SAID: [(&str, &str, &str); 5] = [
     ("ui.unite", "object.boolean", "Unite"),
     ("ui.subtract", "object.boolean", "Subtract"),
     ("ui.intersect", "object.boolean", "Intersect"),
+    ("ui.clearSeam", "uv.markSeam", "Clear seam"),
     ("ui.shadeFlat", "object.shade", "Shade flat"),
 ];
 
@@ -88,7 +89,7 @@ pub struct Item {
 }
 
 /// Where a group begins inside its menu.
-const APART: [&str; 15] = [
+const APART: [&str; 16] = [
     "file.save",
     "file.import",
     "ui.home",
@@ -101,6 +102,7 @@ const APART: [&str; 15] = [
     "mesh.subdivide",
     "mesh.duplicate",
     "mesh.smooth",
+    "uv.markSeam",
     "view.camera",
     "view.wire",
     "view.through",

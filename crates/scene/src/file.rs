@@ -71,6 +71,8 @@ struct MeshTable {
     normals: Option<Span>,
     materials: Span,
     smooth: Span,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    seams: Option<Span>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -140,6 +142,10 @@ pub fn to_bytes(scene: &Scene) -> Result<Vec<u8>, FileError> {
                     .then(|| blob.floats(m.custom_normals().iter().flat_map(|n| n.to_array()))),
                 materials: blob.put(faces.clone().flat_map(|f| m.material(f).to_le_bytes())),
                 smooth: blob.put(faces.map(|f| m.is_smooth(f) as u8)),
+                seams: (!m.seams().is_empty()).then(|| {
+                    let ends: Vec<u32> = m.seams().iter().flat_map(|e| [e.0, e.1]).collect();
+                    blob.whole(&ends)
+                }),
             });
             meshes.len() - 1
         });
@@ -231,7 +237,7 @@ pub fn from_bytes(bytes: &[u8]) -> Result<Scene, FileError> {
                 .collect(),
             None => Vec::new(),
         };
-        let mesh = Mesh::from_parts(
+        let mut mesh = Mesh::from_parts(
             three(t.positions, "vertices")?,
             four(part(blob, t.starts, "faces")?, u32::from_le_bytes),
             four(part(blob, t.corners, "corners")?, u32::from_le_bytes),
@@ -252,6 +258,10 @@ pub fn from_bytes(bytes: &[u8]) -> Result<Scene, FileError> {
                 .collect(),
         )
         .map_err(|e| FileError::Damaged(e.to_string()))?;
+        if let Some(s) = t.seams {
+            let ends = four(part(blob, s, "seams")?, u32::from_le_bytes);
+            mesh.mark_seams(ends.as_chunks::<2>().0.iter().map(|e| (e[0], e[1])), true);
+        }
         meshes.push(Arc::new(mesh));
     }
     for o in &mut doc.scene.objects {

@@ -11,11 +11,13 @@ mod boolean;
 mod deform;
 mod edit;
 mod exact;
+mod flatten;
 mod loops;
 mod mesh;
 pub mod modifier;
 mod primitives;
 mod select;
+mod sparse;
 mod subdivide;
 mod topology;
 mod triangulate;
@@ -31,6 +33,7 @@ pub use edit::{
     bridge, delete_edges, delete_faces, delete_vertices, dissolve_edges, extrude_faces, fill,
     inset_faces, merge_at_centre, merge_by_distance, mirror_geometry, orient_outwards, solidify,
 };
+pub use flatten::{map_borders, unwrap_seams, Flat};
 pub use loops::{edge_loop, edge_ring, loop_cut};
 pub use mesh::{edge_key, EdgeKey, Mesh, MeshError, MAX_CORNERS, MAX_VERTICES};
 pub use primitives::{

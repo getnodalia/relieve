@@ -102,6 +102,11 @@ pub fn axes(dark: bool) -> [Color32; 3] {
     .map(|v| color(hex(v)))
 }
 
+/// Where a texture map comes apart.
+pub fn seam(mode: Mode) -> Color32 {
+    color(hex(if mode.is_dark() { 0xF0679A } else { 0xC2185B }))
+}
+
 /// The colours of what the viewport adds to a scene.
 pub fn viewport(mode: Mode) -> Colors {
     let f = |c: Rgba| [c.r, c.g, c.b].map(|v| f32::from(v) / 255.0);
@@ -124,6 +129,7 @@ pub fn viewport(mode: Mode) -> Colors {
         } else {
             [0.90, 0.42, 0.05]
         },
+        seam: e(seam(mode)),
         ink: if dark {
             f(hex(0xB9BBC2))
         } else {

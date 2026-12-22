@@ -139,51 +139,132 @@ pub fn unwrap_charts(mesh: &mut Mesh, max_angle: f32, margin: f32) {
     }
 
     let mut uvs = vec![Vec2::ZERO; mesh.corner_count()];
-    let mut sizes: Vec<Vec2> = Vec::with_capacity(charts.len());
+    let mut placed = Vec::with_capacity(charts.len());
     for list in &charts {
         let (right, up) = frame(normals[list[0]]);
-        let (mut lo, mut hi) = (Vec2::splat(f32::MAX), Vec2::splat(f32::MIN));
-        for f in list {
-            for c in mesh.range(*f) {
-                let p = mesh.positions()[mesh.corners()[c] as usize];
-                let u = Vec2::new(p.dot(right), p.dot(up));
-                uvs[c] = u;
-                lo = lo.min(u);
-                hi = hi.max(u);
-            }
+        let corners: Vec<usize> = list.iter().flat_map(|f| mesh.range(*f)).collect();
+        for c in &corners {
+            let p = mesh.positions()[mesh.corners()[*c] as usize];
+            uvs[*c] = Vec2::new(p.dot(right), p.dot(up));
         }
-        for f in list {
-            for c in mesh.range(*f) {
-                uvs[c] -= lo;
-            }
+        placed.push(Chart::new(corners, &mut uvs));
+    }
+    pack(&mut uvs, &placed, margin);
+    replace(mesh, uvs);
+}
+
+/// A piece of a map: the corners in it, from the origin up to `size`.
+pub(crate) struct Chart {
+    corners: Vec<usize>,
+    size: Vec2,
+}
+
+impl Chart {
+    /// Moves the corners to the origin.
+    pub(crate) fn new(corners: Vec<usize>, uvs: &mut [Vec2]) -> Chart {
+        let (lo, hi) = corners
+            .iter()
+            .map(|c| uvs[*c])
+            .fold((Vec2::MAX, Vec2::MIN), |(l, h), u| (l.min(u), h.max(u)));
+        for c in &corners {
+            uvs[*c] -= lo;
         }
-        sizes.push(hi - lo);
+        let size = (hi - lo).max(Vec2::ZERO);
+        Chart { corners, size }
     }
 
-    // Shelves: tallest charts first, in rows as wide as a square that would hold them all.
-    let mut order: Vec<usize> = (0..charts.len()).collect();
-    order.sort_by(|a, b| sizes[*b].y.total_cmp(&sizes[*a].y));
-    let total: f32 = sizes.iter().map(|s| s.x * s.y).sum();
-    let side = total.sqrt().max(1e-9);
-    let gap = side * margin.clamp(0.0, 0.2);
-    let widest = sizes.iter().map(|s| s.x).fold(0.0, f32::max);
-    let width = (side * 1.12).max(widest) + gap;
-    let (mut at, mut row) = (Vec2::ZERO, 0.0f32);
-    let mut far = Vec2::ZERO;
-    for c in order {
-        if at.x > 0.0 && at.x + sizes[c].x > width {
-            at = Vec2::new(0.0, at.y + row + gap);
-            row = 0.0;
-        }
-        for f in &charts[c] {
-            for k in mesh.range(*f) {
-                uvs[k] += at;
+    /// Turns the corners so that they take the least room, longer than tall, and moves them to
+    /// the origin.
+    pub(crate) fn upright(corners: Vec<usize>, uvs: &mut [Vec2]) -> Chart {
+        let hull = hull(corners.iter().map(|c| uvs[*c]).collect());
+        let mut best = (f32::MAX, Vec2::X);
+        for i in 0..hull.len() {
+            let Some(along) = (hull[(i + 1) % hull.len()] - hull[i]).try_normalize() else {
+                continue;
+            };
+            let (lo, hi) = hull
+                .iter()
+                .map(|p| Vec2::new(p.dot(along), p.dot(along.perp())))
+                .fold((Vec2::MAX, Vec2::MIN), |(l, h), u| (l.min(u), h.max(u)));
+            let size = hi - lo;
+            // A hair of difference must not decide which way a chart lies.
+            if size.x * size.y < best.0 * 0.9999 {
+                let along = if size.x >= size.y {
+                    along
+                } else {
+                    along.perp()
+                };
+                best = (size.x * size.y, along);
             }
         }
-        far = far.max(at + sizes[c]);
-        at.x += sizes[c].x + gap;
-        row = row.max(sizes[c].y);
+        let along = best.1;
+        for c in &corners {
+            let p = uvs[*c];
+            uvs[*c] = Vec2::new(p.dot(along), p.dot(along.perp()));
+        }
+        Chart::new(corners, uvs)
     }
-    let span = far.max_element().max(1e-9);
-    replace(mesh, uvs.iter().map(|u| *u / span).collect());
+}
+
+/// The corners of the smallest convex shape around some points, counter-clockwise.
+fn hull(mut points: Vec<Vec2>) -> Vec<Vec2> {
+    points.sort_by(|a, b| a.x.total_cmp(&b.x).then(a.y.total_cmp(&b.y)));
+    points.dedup();
+    let mut out: Vec<Vec2> = Vec::new();
+    let mut half = |points: &mut dyn Iterator<Item = &Vec2>| {
+        let from = out.len();
+        for p in points {
+            while out.len() >= from + 2 {
+                let (a, b) = (out[out.len() - 2], out[out.len() - 1]);
+                if (b - a).perp_dot(*p - a) > 0.0 {
+                    break;
+                }
+                out.pop();
+            }
+            out.push(*p);
+        }
+        out.pop();
+    };
+    half(&mut points.iter());
+    half(&mut points.iter().rev());
+    out
+}
+
+/// Puts charts side by side in the picture, `margin` apart, all at the same scale.
+pub(crate) fn pack(uvs: &mut [Vec2], charts: &[Chart], margin: f32) {
+    // Shelves: tallest charts first. The width that leaves the smallest square wins.
+    let mut order: Vec<&Chart> = charts.iter().collect();
+    order.sort_by(|a, b| b.size.y.total_cmp(&a.size.y));
+    let total: f32 = charts.iter().map(|c| c.size.x * c.size.y).sum();
+    let side = total.sqrt().max(1e-9);
+    let gap = side * margin.clamp(0.0, 0.2);
+    let widest = charts.iter().map(|c| c.size.x).fold(0.0, f32::max);
+    let lay = |width: f32| {
+        let (mut at, mut row, mut far) = (Vec2::ZERO, 0.0f32, Vec2::ZERO);
+        let mut places = Vec::with_capacity(order.len());
+        for c in &order {
+            if at.x > 0.0 && at.x + c.size.x > width {
+                at = Vec2::new(0.0, at.y + row + gap);
+                row = 0.0;
+            }
+            places.push(at);
+            far = far.max(at + c.size);
+            at.x += c.size.x + gap;
+            row = row.max(c.size.y);
+        }
+        (far.max_element().max(1e-9), places)
+    };
+    let mut best = lay(widest);
+    for i in 0..=24 {
+        let next = lay((side * (0.9 + i as f32 * 0.04)).max(widest));
+        if next.0 < best.0 {
+            best = next;
+        }
+    }
+    let (span, places) = best;
+    for (c, at) in order.iter().zip(places) {
+        for k in &c.corners {
+            uvs[*k] = (uvs[*k] + at) / span;
+        }
+    }
 }
