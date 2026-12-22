@@ -236,7 +236,7 @@ const BOWL: [(f32, f32); 7] = [
 
 fn vases(s: &mut Scene) {
     backdrop(s, [0.62, 0.60, 0.55]);
-    let glaze = stuff(s, "Celadon glaze", [0.36, 0.50, 0.42], 0.18, 0.0);
+    let glaze = stuff(s, "Celadon glaze", [0.20, 0.32, 0.25], 0.18, 0.0);
     let clay = stuff(s, "Raw clay", [0.60, 0.36, 0.24], 0.85, 0.0);
     let ink = stuff(s, "Ink glaze", [0.05, 0.08, 0.13], 0.12, 0.0);
     let oak = stuff(s, "Oak", [0.42, 0.26, 0.14], 0.55, 0.0);

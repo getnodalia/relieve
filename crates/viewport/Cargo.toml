@@ -1,0 +1,26 @@
+[package]
+name = "relieve-viewport"
+description = "Draws a Relieve scene while it is worked on, on the GPU, and finds what is under the pointer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+bytemuck.workspace = true
+glam.workspace = true
+relieve-mesh.workspace = true
+relieve-scene.workspace = true
+wgpu.workspace = true
+
+[dev-dependencies]
+# With a GPU to test on; the window brings its own.
+wgpu = { workspace = true, features = ["vulkan", "gles", "metal", "dx12"] }
+pollster = "0.4"
+image.workspace = true
+relieve-engine.workspace = true
+
+[lints]
+workspace = true

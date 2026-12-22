@@ -1,0 +1,32 @@
+[package]
+name = "relieve"
+description = "Relieve: 3D modelling, materials and rendering"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+glam.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+relieve-engine.workspace = true
+relieve-io.workspace = true
+relieve-mesh.workspace = true
+relieve-render.workspace = true
+relieve-scene.workspace = true
+relieve-viewport.workspace = true
+eframe = { version = "0.37", default-features = false, features = ["default_fonts", "wgpu", "wayland", "x11"] }
+egui = "0.37"
+rfd = "0.17"
+nodalia-theme = { git = "https://github.com/getnodalia/nodalia-design", rev = "b85d38d", features = ["egui", "creator", "engineering"] }
+nodalia-splash = { git = "https://github.com/getnodalia/nodalia-design", rev = "d8b2920", features = ["boot", "jpeg"] }
+
+# The desktop's global menu: the shared exporter from nodalia-design.
+[target.'cfg(target_os = "linux")'.dependencies]
+nodalia-global-menu = { git = "https://github.com/getnodalia/nodalia-design", rev = "fa9f561bd22930a4f75dad023234125e4f8192ae" }
+
+[lints]
+workspace = true

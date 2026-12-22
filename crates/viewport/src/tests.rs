@@ -1,0 +1,296 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+use crate::*;
+use glam::{Vec2, Vec3};
+use relieve_mesh::{cube, SelectMode, Selection, Topology};
+use relieve_scene::{Evaluator, MeshData, ObjectKind, Scene, Transform};
+use std::sync::Arc;
+
+const SIZE: Vec2 = Vec2::new(400.0, 300.0);
+
+fn near(a: Vec2, b: Vec2) {
+    assert!((a - b).length() < 0.05, "{a} is not {b}");
+}
+
+#[test]
+fn what_is_projected_comes_back() {
+    for flat in [false, true] {
+        let mut eye = Eye {
+            flat,
+            ..Eye::default()
+        };
+        for i in 0..20 {
+            eye.orbit(0.7, (i as f32).sin() * 0.4);
+            eye.zoom(1.1);
+            eye.pan(Vec2::new(13.0, -7.0), SIZE.x);
+            let v = eye.view(SIZE);
+            near(v.project(eye.target).unwrap().0, SIZE * 0.5);
+            for p in [
+                Vec3::new(1.0, -0.5, 0.3),
+                Vec3::ZERO,
+                Vec3::new(-2.0, 1.0, 1.0),
+            ] {
+                let Some((at, _)) = v.project(p) else {
+                    continue;
+                };
+                let (o, d) = v.ray(at);
+                let away = (p - o).cross(d).length();
+                assert!(away < 2e-3, "{flat} {i}: {away}");
+            }
+        }
+    }
+}
+
+#[test]
+fn nearer_is_deeper_and_right_is_right() {
+    for flat in [false, true] {
+        let mut eye = Eye::default();
+        eye.look_from(Side::Front);
+        eye.flat = flat;
+        let v = eye.view(SIZE);
+        let at = |x: f32, y: f32, z: f32| v.project(Vec3::new(x, y, z + 0.8)).unwrap();
+        assert!(at(1.0, 0.0, 0.0).0.x > SIZE.x * 0.5);
+        assert!(at(0.0, 0.0, 1.0).0.y < SIZE.y * 0.5);
+        assert!(at(0.0, -1.0, 0.0).1 > at(0.0, 1.0, 0.0).1);
+        assert_eq!(eye.side(), Some(Side::Front));
+    }
+}
+
+#[test]
+fn a_drag_keeps_what_is_held_under_the_pointer() {
+    let mut eye = Eye::default();
+    let was = eye.target;
+    eye.pan(Vec2::new(30.0, -20.0), SIZE.x);
+    near(
+        eye.view(SIZE).project(was).unwrap().0,
+        SIZE * 0.5 + Vec2::new(30.0, -20.0),
+    );
+}
+
+#[test]
+fn framing_shows_all_of_it() {
+    for aspect in [0.4, 1.0, 2.5] {
+        for flat in [false, true] {
+            let mut eye = Eye {
+                flat,
+                ..Eye::default()
+            };
+            let (lo, hi) = (Vec3::new(3.0, 4.0, 5.0), Vec3::new(9.0, 5.0, 20.0));
+            eye.frame(lo, hi, aspect);
+            let size = Vec2::new(500.0 * aspect, 500.0);
+            let v = eye.view(size);
+            for i in 0..8 {
+                let pick = |b: usize, l: f32, h: f32| if i >> b & 1 == 0 { l } else { h };
+                let p = Vec3::new(
+                    pick(0, lo.x, hi.x),
+                    pick(1, lo.y, hi.y),
+                    pick(2, lo.z, hi.z),
+                );
+                let at = v.project(p).unwrap().0;
+                assert!(
+                    at.cmpge(Vec2::ZERO).all() && at.cmple(size).all(),
+                    "{aspect} {flat} {at}"
+                );
+            }
+        }
+    }
+}
+
+fn two_cubes() -> Scene {
+    let mut s = Scene::new();
+    let at = |y| Transform::at(Vec3::new(0.0, y, 0.8));
+    let c = || ObjectKind::Mesh(MeshData::new(cube(2.0)));
+    s.add("Near", c(), at(-3.0), None);
+    s.add("Far", c(), at(3.0), None);
+    s
+}
+
+#[test]
+fn the_nearest_object_is_picked() {
+    let mut s = two_cubes();
+    let mut ev = Evaluator::default();
+    let mut eye = Eye::default();
+    eye.look_from(Side::Front);
+    let marks = Marks::default();
+    for flat in [true, false] {
+        eye.flat = flat;
+        let v = eye.view(SIZE);
+        let hit = object_at(&s, &mut ev, &v, &marks, SIZE * 0.5).unwrap();
+        assert_eq!(s.object(hit.id).unwrap().name, "Near");
+        assert!((hit.at.y + 4.0).abs() < 1e-3, "{}", hit.at);
+        assert!(object_at(&s, &mut ev, &v, &marks, Vec2::ONE).is_none());
+        let both = objects_in(&s, &mut ev, &v, &marks, Vec2::ZERO, SIZE);
+        assert_eq!(both.len(), 2);
+    }
+    s.objects[0].visible = false;
+    let hit = object_at(&s, &mut ev, &eye.view(SIZE), &marks, SIZE * 0.5).unwrap();
+    assert_eq!(s.object(hit.id).unwrap().name, "Far");
+}
+
+#[test]
+fn hidden_parts_are_only_picked_through() {
+    let mesh = cube(2.0);
+    let topo = Topology::new(&mesh);
+    let mut eye = Eye {
+        target: Vec3::ZERO,
+        ..Eye::default()
+    };
+    eye.yaw = 0.3;
+    eye.pitch = 0.2;
+    let v = eye.view(SIZE);
+    let place = glam::Mat4::IDENTITY;
+    // The corner at the back, seen by nobody.
+    let back = Vec3::new(-1.0, 1.0, -1.0);
+    let i = mesh.positions().iter().position(|p| *p == back).unwrap() as u32;
+    let at = v.project(back).unwrap().0;
+    let pick = |through| part_at(&mesh, &topo, &place, &v, SelectMode::Vertex, at, through);
+    assert_eq!(pick(true), Some(Part::Vertex(i)));
+    assert_ne!(pick(false), Some(Part::Vertex(i)));
+    let count =
+        |mode, through| parts_in(&mesh, &topo, &place, &v, mode, Vec2::ZERO, SIZE, through).len();
+    assert_eq!(
+        (
+            count(SelectMode::Vertex, true),
+            count(SelectMode::Vertex, false)
+        ),
+        (8, 7)
+    );
+    assert_eq!(
+        (
+            count(SelectMode::Edge, true),
+            count(SelectMode::Edge, false)
+        ),
+        (12, 9)
+    );
+    assert_eq!(
+        (
+            count(SelectMode::Face, true),
+            count(SelectMode::Face, false)
+        ),
+        (6, 3)
+    );
+}
+
+/// A device, unless the machine has none.
+fn device() -> Option<(wgpu::Device, wgpu::Queue)> {
+    let instance =
+        wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
+    let adapter = pollster::block_on(instance.request_adapter(&Default::default())).ok()?;
+    pollster::block_on(adapter.request_device(&Default::default())).ok()
+}
+
+fn read(device: &wgpu::Device, queue: &wgpu::Queue, t: &wgpu::Texture) -> Vec<u8> {
+    let (w, h) = (t.width(), t.height());
+    let row = (w * 4).next_multiple_of(256);
+    let b = device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: u64::from(row * h),
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    let mut e = device.create_command_encoder(&Default::default());
+    e.copy_texture_to_buffer(
+        t.as_image_copy(),
+        wgpu::TexelCopyBufferInfo {
+            buffer: &b,
+            layout: wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(row),
+                rows_per_image: None,
+            },
+        },
+        t.size(),
+    );
+    queue.submit([e.finish()]);
+    b.map_async(wgpu::MapMode::Read, .., |r| r.unwrap());
+    device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+    let all = b.get_mapped_range(..).unwrap();
+    all.chunks(row as usize)
+        .flat_map(|r| r[..w as usize * 4].to_vec())
+        .collect()
+}
+
+const COLORS: Colors = Colors {
+    back: [0.93, 0.93, 0.94],
+    grid: [0.5, 0.5, 0.55, 0.5],
+    axis_x: [0.85, 0.3, 0.3],
+    axis_y: [0.35, 0.65, 0.3],
+    accent: [0.95, 0.45, 0.1],
+    ink: [0.15, 0.16, 0.2],
+    clay: [0.75, 0.74, 0.72],
+};
+
+/// Draws in every way. With `RELIEVE_SHOTS` the pictures are kept in that folder, to look at.
+#[test]
+fn every_way_of_drawing_works() {
+    let Some((device, queue)) = device() else {
+        eprintln!("skipped: this machine has no GPU, not even one in software");
+        return;
+    };
+    let wrong = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let w = wrong.clone();
+    device.on_uncaptured_error(Arc::new(move |e| w.lock().unwrap().push(e.to_string())));
+    let mut painter = Painter::new(device.clone(), queue.clone());
+    let shots = std::env::var("RELIEVE_SHOTS").ok();
+    for name in ["study", "vases"] {
+        let s = relieve_engine::sample(name).unwrap();
+        let mut ev = Evaluator::default();
+        let eye = Eye {
+            yaw: 0.25,
+            pitch: 0.3,
+            ..Eye::default()
+        };
+        let size = Vec2::new(720.0, 450.0);
+        let view = eye.view(size);
+        let marks = Marks::of(&s, None, |p| view.scale_at(p) * 40.0);
+        let first = s.objects[1].id;
+        let mesh = s.objects[1].mesh().unwrap().mesh.clone();
+        let topo = Topology::new(&mesh);
+        let faces = (0..mesh.face_count() as u32 * 2 / 3).collect();
+        let parts = Selection::from_faces(&mesh, SelectMode::Face, faces);
+        for (way, shading, editing) in [
+            ("wire", Shading::Wire, false),
+            ("solid", Shading::Solid, false),
+            ("material", Shading::Material, false),
+            ("edit", Shading::Solid, true),
+        ] {
+            let order = Order {
+                scene: &s,
+                view: &view,
+                scale: 1.0,
+                shading,
+                colors: COLORS,
+                selected: &[s.objects[2].id, first],
+                cage: editing.then_some(Cage {
+                    id: first,
+                    mesh: &mesh,
+                    topo: &topo,
+                    parts: &parts,
+                }),
+                marks: &marks,
+                grid: true,
+                plane: [Vec3::X, Vec3::Y],
+                through: false,
+            };
+            let (t, _) = painter.paint(&mut ev, &order);
+            let px = read(&device, &queue, &t.clone());
+            if let Some(d) = &shots {
+                let img = image::RgbaImage::from_raw(t.width(), t.height(), px.clone()).unwrap();
+                img.save(format!("{d}/{name}-{way}.png")).unwrap();
+            }
+            assert!(
+                wrong.lock().unwrap().is_empty(),
+                "{name} {way}: {:#?}",
+                wrong.lock().unwrap().first()
+            );
+            let back = COLORS.back.map(|c| (c * 255.0 + 0.5) as u8);
+            let drawn = px.chunks(4).filter(|p| p[..3] != back).count();
+            assert!(drawn > px.len() / 4 / 20, "{name} {way}: only {drawn}");
+            let accent = COLORS.accent.map(|c| (c * 255.0 + 0.5) as u8);
+            let close = |p: &[u8]| (0..3).all(|i| p[i].abs_diff(accent[i]) < 12);
+            assert!(
+                px.chunks(4).filter(|p| close(p)).count() > 50,
+                "{name} {way}: the selection does not show"
+            );
+        }
+    }
+}

@@ -1,0 +1,428 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+// Colours are linear until the very end; what is written is ready for the screen.
+
+const PI = 3.14159265;
+
+struct Lamp {
+    at: vec4f,      // w: 0 a sun, 1 a ball, 2 a sheet
+    ahead: vec4f,   // w: how large it is, squared
+    color: vec4f,
+    cone: vec4f,    // cosines of a spot, outside and inside; 2 for none
+}
+
+struct Frame {
+    to_clip: mat4x4f,
+    from_clip: mat4x4f,
+    eye: vec4f,      // w: 1 without perspective
+    ahead: vec4f,
+    right: vec4f,
+    up: vec4f,
+    size: vec4f,     // pixels, pixels per point, lamps
+    horizon: vec4f,  // w: 1 for a sky
+    zenith: vec4f,   // w: exposure
+    ground: vec4f,   // w: 1 for film
+    accent: vec4f,
+    grid: vec4f,
+    clay: vec4f,
+    axis_x: vec4f,
+    axis_y: vec4f,
+    plane_u: vec4f,  // the grid's plane; w: metres of its large squares
+    plane_v: vec4f,
+    lamps: array<Lamp, 16>,
+}
+
+struct Thing {
+    place: mat4x4f,
+    normal: mat4x4f,
+    tint: vec4f,
+}
+
+struct Skin {
+    base: vec4f,       // w: alpha
+    emission: vec4f,   // w: 1 for a mask, 2 for a blend
+    rough: vec4f,      // roughness, metal, reflectance head on, strength of the normals
+    has: vec4f,        // which pictures there are
+    turn: array<vec4f, 4>, // a 2x2 for each picture
+    move_: array<vec4f, 4>,
+}
+
+@group(0) @binding(0) var<uniform> f: Frame;
+@group(1) @binding(0) var<uniform> o: Thing;
+@group(2) @binding(0) var<uniform> m: Skin;
+@group(2) @binding(1) var base_t: texture_2d<f32>;
+@group(2) @binding(2) var base_s: sampler;
+@group(2) @binding(3) var rough_t: texture_2d<f32>;
+@group(2) @binding(4) var rough_s: sampler;
+@group(2) @binding(5) var normal_t: texture_2d<f32>;
+@group(2) @binding(6) var normal_s: sampler;
+@group(2) @binding(7) var glow_t: texture_2d<f32>;
+@group(2) @binding(8) var glow_s: sampler;
+
+fn to_screen(c: vec3f) -> vec3f {
+    let v = clamp(c, vec3f(0.0), vec3f(1.0));
+    return select(1.055 * pow(v, vec3f(1.0 / 2.4)) - 0.055, v * 12.92, v <= vec3f(0.0031308));
+}
+
+// The same as in the render, so that both agree.
+fn tone(light: vec3f) -> vec3f {
+    var c = max(light, vec3f(0.0)) * exp2(f.zenith.w);
+    if f.ground.w < 0.5 {
+        return to_screen(c);
+    }
+    let start = 0.76;
+    let x = min(c.r, min(c.g, c.b));
+    c -= select(0.04, x - 6.25 * x * x, x < 0.08);
+    let peak = max(c.r, max(c.g, c.b));
+    if peak >= start {
+        let d = 1.0 - start;
+        let kept = 1.0 - d * d / (peak + d - start);
+        c = mix(c * (kept / peak), vec3f(kept), 1.0 - 1.0 / (0.15 * (peak - kept) + 1.0));
+    }
+    return to_screen(c);
+}
+
+struct Point {
+    @builtin(position) clip: vec4f,
+    @location(0) world: vec3f,
+    @location(1) normal: vec3f,
+    @location(2) uv: vec2f,
+}
+
+@vertex
+fn surface(@location(0) at: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f) -> Point {
+    var p: Point;
+    let world = o.place * vec4f(at, 1.0);
+    p.world = world.xyz;
+    p.clip = f.to_clip * world;
+    p.normal = (o.normal * vec4f(normal, 0.0)).xyz;
+    p.uv = uv;
+    return p;
+}
+
+fn towards_eye(world: vec3f) -> vec3f {
+    if f.eye.w > 0.5 {
+        return -f.ahead.xyz;
+    }
+    return normalize(f.eye.xyz - world);
+}
+
+// The normal on the side that is seen.
+fn seen(p: Point, v: vec3f) -> vec3f {
+    let flat_n = cross(dpdx(p.world), dpdy(p.world));
+    var n = p.normal;
+    if dot(n, n) < 1e-12 {
+        n = flat_n;
+    }
+    n = normalize(n);
+    return select(n, -n, dot(n, v) < 0.0);
+}
+
+// Clay under two lamps that go with the eye, to judge a shape by.
+@fragment
+fn clay(p: Point) -> @location(0) vec4f {
+    let v = towards_eye(p.world);
+    let n = seen(p, v);
+    let l = vec3f(dot(n, f.right.xyz), dot(n, f.up.xyz), dot(n, v));
+    let key = max(dot(l, normalize(vec3f(-0.5, 0.75, 0.6))), 0.0);
+    let fill = max(dot(l, normalize(vec3f(0.8, 0.1, 0.5))), 0.0);
+    let sky = 0.5 + 0.5 * dot(n, vec3f(0.0, 0.0, 1.0));
+    let h = normalize(normalize(vec3f(-0.5, 0.75, 0.6)) + vec3f(0.0, 0.0, 1.0));
+    let shine = pow(max(dot(l, h), 0.0), 40.0) * 0.07;
+    let light = 0.16 + 0.2 * sky + 0.62 * key + 0.16 * fill;
+    return vec4f(to_screen(f.clay.rgb * o.tint.rgb * light + shine), 1.0);
+}
+
+fn placed(uv: vec2f, i: i32) -> vec2f {
+    let t = m.turn[i];
+    let p = vec2f(dot(t.xy, uv), dot(t.zw, uv)) + m.move_[i].xy;
+    return vec2f(p.x, 1.0 - p.y);
+}
+
+fn world_light(d: vec3f, blur: f32) -> vec3f {
+    if f.horizon.w < 0.5 {
+        return f.horizon.rgb;
+    }
+    let over = mix(f.horizon.rgb, f.zenith.rgb, min(sqrt(max(d.z, 0.0)), 1.0));
+    let under = mix(f.horizon.rgb, f.ground.rgb, min(max(-d.z, 0.0) * 6.0, 1.0));
+    let sharp = mix(under, over, smoothstep(-blur, blur, d.z + 1e-5));
+    return sharp;
+}
+
+fn world_around(n: vec3f) -> vec3f {
+    if f.horizon.w < 0.5 {
+        return f.horizon.rgb;
+    }
+    let over = mix(f.horizon.rgb, f.zenith.rgb, 0.67);
+    let under = mix(f.horizon.rgb, f.ground.rgb, 0.92);
+    return mix(under, over, 0.5 + 0.5 * n.z);
+}
+
+@fragment
+fn material(p: Point) -> @location(0) vec4f {
+    let v = towards_eye(p.world);
+    var n = seen(p, v);
+    var base = m.base;
+    if m.has.x > 0.5 {
+        base *= textureSample(base_t, base_s, placed(p.uv, 0));
+    }
+    var rough = m.rough.x;
+    var metal = m.rough.y;
+    if m.has.y > 0.5 {
+        let t = textureSample(rough_t, rough_s, placed(p.uv, 1));
+        rough *= t.g;
+        metal *= t.b;
+    }
+    if m.has.z > 0.5 {
+        let t = textureSample(normal_t, normal_s, placed(p.uv, 2)).xyz * 2.0 - 1.0;
+        // The directions in which U and V grow, from how both change between pixels.
+        let dx = dpdx(p.world);
+        let dy = dpdy(p.world);
+        let ux = dpdx(p.uv);
+        let uy = dpdy(p.uv);
+        let a = cross(dy, n);
+        let b = cross(n, dx);
+        let u = a * ux.x + b * uy.x;
+        let w = a * ux.y + b * uy.y;
+        let big = max(dot(u, u), dot(w, w));
+        if big > 0.0 {
+            // As the pixels go down where the axes go up, the frame comes out turned over when
+            // the surface is seen from behind.
+            let k = inverseSqrt(big) * m.rough.w * select(1.0, -1.0, dot(cross(dx, dy), n) < 0.0);
+            n = normalize(n * max(t.z, 0.01) + (u * t.x + w * t.y) * k);
+        }
+    }
+    var glow = m.emission.rgb;
+    if m.has.w > 0.5 {
+        glow *= textureSample(glow_t, glow_s, placed(p.uv, 3)).rgb;
+    }
+    if m.emission.w > 0.5 && m.emission.w < 1.5 && base.a < m.move_[0].z {
+        discard;
+    }
+    let a = max(rough * rough, 0.002);
+    let head_on = mix(vec3f(m.rough.z), base.rgb, metal);
+    let matte = base.rgb * (1.0 - metal);
+    let nv = max(dot(n, v), 1e-3);
+    var light = glow;
+    for (var i = 0; i < i32(f.size.w); i++) {
+        let s = f.lamps[i];
+        var l = -s.ahead.xyz;
+        var power = s.color.rgb;
+        var wide = s.ahead.w;
+        if s.at.w > 0.5 {
+            let to = s.at.xyz - p.world;
+            let d2 = max(dot(to, to), 1e-6);
+            l = to / sqrt(d2);
+            let c = dot(-l, s.ahead.xyz);
+            if s.at.w > 1.5 {
+                power *= max(c, 0.0) / PI;
+            } else {
+                power *= 1.0 / (4.0 * PI);
+                if s.cone.x < 1.5 {
+                    power *= smoothstep(s.cone.x, max(s.cone.y, s.cone.x + 1e-4), c);
+                }
+            }
+            power /= d2 + s.ahead.w * 0.5;
+            wide = s.ahead.w / d2;
+        }
+        let nl = dot(n, l);
+        if nl <= 0.0 {
+            continue;
+        }
+        // A large lamp makes a large shine: as if the surface were rougher, and as bright in all.
+        let a2 = min(a * a + wide * 0.08, 1.0);
+        let h = normalize(l + v);
+        let nh = max(dot(n, h), 0.0);
+        let q = nh * nh * (a2 - 1.0) + 1.0;
+        let spread = a2 / (PI * q * q);
+        let k = sqrt(a2);
+        let hide = 0.5 / max(mix(2.0 * nl * nv, nl + nv, k), 1e-4);
+        let edge = head_on + (1.0 - head_on) * pow(1.0 - max(dot(v, h), 0.0), 5.0);
+        light += power * nl * (matte / PI * (1.0 - edge) + spread * hide * edge);
+    }
+    // What the world gives. The part that shines follows Karis' fit of its reflectance.
+    let r = rough * vec4f(-1.0, -0.0275, -0.572, 0.022) + vec4f(1.0, 0.0425, 1.04, -0.04);
+    let a004 = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y;
+    let ab = vec2f(-1.04, 1.04) * a004 + r.zw;
+    let shine = head_on * ab.x + ab.y;
+    let mirror = mix(world_light(reflect(-v, n), 0.05 + rough), world_around(n), a);
+    light += world_around(n) * matte * (1.0 - shine) + mirror * shine;
+    let alpha = select(1.0, base.a, m.emission.w > 1.5);
+    return vec4f(tone(light), alpha);
+}
+
+// One colour, for the faces that are selected.
+@vertex
+fn flat_surface(@location(0) at: vec3f) -> @builtin(position) vec4f {
+    return nearer(f.to_clip * o.place * vec4f(at, 1.0), 0.0006);
+}
+
+@fragment
+fn flat_color() -> @location(0) vec4f {
+    return o.tint;
+}
+
+// A little towards the eye, so that lines are not lost in the surface they are on.
+fn nearer(c: vec4f, by: f32) -> vec4f {
+    if f.eye.w > 0.5 {
+        return vec4f(c.xy, c.z + by * 0.002, c.w);
+    }
+    return vec4f(c.xy, c.z * (1.0 + by), c.w);
+}
+
+struct Ink {
+    @builtin(position) clip: vec4f,
+    @location(0) color: vec4f,
+    @location(1) @interpolate(linear) at: vec2f,
+    @location(2) @interpolate(flat) half: vec2f, // length and thickness, in pixels
+}
+
+@vertex
+fn capsule(
+    @builtin(vertex_index) i: u32,
+    @location(0) a: vec3f,
+    @location(1) thick: f32,
+    @location(2) b: vec3f,
+    @location(3) color: vec4f,
+) -> Ink {
+    var p: Ink;
+    p.color = color * o.tint;
+    var ca = f.to_clip * o.place * vec4f(a, 1.0);
+    var cb = f.to_clip * o.place * vec4f(b, 1.0);
+    // Cut where it goes behind the eye.
+    let near = max(ca.z, 1e-6);
+    if f.eye.w < 0.5 {
+        if ca.w < near && cb.w < near {
+            p.clip = vec4f(2.0, 2.0, 2.0, 1.0);
+            return p;
+        }
+        if ca.w < near {
+            ca = mix(ca, cb, (near - ca.w) / (cb.w - ca.w));
+        } else if cb.w < near {
+            cb = mix(cb, ca, (near - cb.w) / (ca.w - cb.w));
+        }
+    }
+    let half = f.size.xy * 0.5;
+    let pa = ca.xy / ca.w * half;
+    let pb = cb.xy / cb.w * half;
+    let long = distance(pa, pb);
+    let along = select(vec2f(1.0, 0.0), (pb - pa) / max(long, 1e-6), long > 1e-3);
+    let across = vec2f(-along.y, along.x);
+    let r = thick * f.size.z * 0.5 + 0.5;
+    let end = (i & 1u) == 1u;
+    let side = select(-1.0, 1.0, (i & 2u) == 2u);
+    let out = select(-r, r, end);
+    let c = nearer(select(ca, cb, end), 0.0015);
+    p.at = vec2f(select(-r, long + r, end), side * r);
+    p.half = vec2f(long, r);
+    p.clip = vec4f(c.xy + (along * out + across * side * r) / half * c.w, c.z, c.w);
+    return p;
+}
+
+@fragment
+fn ink(p: Ink) -> @location(0) vec4f {
+    let x = clamp(p.at.x, 0.0, p.half.x);
+    let d = distance(p.at, vec2f(x, 0.0));
+    let cover = clamp(p.half.y - d, 0.0, 1.0);
+    if cover <= 0.0 {
+        discard;
+    }
+    return vec4f(p.color.rgb, p.color.a * cover);
+}
+
+struct Floor {
+    @builtin(position) clip: vec4f,
+    @location(0) at: vec2f,
+}
+
+@vertex
+fn floor_(@builtin(vertex_index) i: u32) -> Floor {
+    var p: Floor;
+    let far = f.plane_u.w * 60.0;
+    let corner = vec2f(select(-1.0, 1.0, (i & 1u) == 1u), select(-1.0, 1.0, (i & 2u) == 2u));
+    // Around where the eye looks, by whole squares so that they do not swim.
+    let square = f.plane_u.w;
+    let mid = floor(f.plane_v.w * vec2f(dot(f.eye.xyz, f.plane_u.xyz), dot(f.eye.xyz, f.plane_v.xyz)) / square) * square;
+    p.at = mid + corner * far;
+    p.clip = f.to_clip * vec4f(f.plane_u.xyz * p.at.x + f.plane_v.xyz * p.at.y, 1.0);
+    // In front of a floor that is where the grid is.
+    p.clip.z = p.clip.z * 1.001 + f.eye.w * 1e-5;
+    return p;
+}
+
+fn lines(at: vec2f, square: f32, thick: f32) -> f32 {
+    let w = max(fwidth(at), vec2f(1e-9));
+    let d = abs(fract(at / square - 0.5) - 0.5) * square / w;
+    let on = clamp(vec2f(thick * f.size.z * 0.5 + 0.5) - d, vec2f(0.0), vec2f(1.0));
+    // Where squares are smaller than pixels there is only noise.
+    let clear = 1.0 - smoothstep(vec2f(0.12), vec2f(0.4), w / square);
+    return max(on.x * clear.x, on.y * clear.y);
+}
+
+@fragment
+fn grid(p: Floor) -> @location(0) vec4f {
+    let world = f.plane_u.xyz * p.at.x + f.plane_v.xyz * p.at.y;
+    let square = f.plane_u.w;
+    let small = lines(p.at, square * 0.1, 1.0) * 0.45;
+    let large = lines(p.at, square, 1.0);
+    let w = max(fwidth(p.at), vec2f(1e-9));
+    let axis = clamp(vec2f(f.size.z * 0.75 + 0.5) - abs(p.at) / w, vec2f(0.0), vec2f(1.0));
+    let away = distance(world, f.eye.xyz) / (square * 50.0);
+    var fade = 1.0;
+    if f.eye.w < 0.5 {
+        let n = cross(f.plane_u.xyz, f.plane_v.xyz);
+        let low = abs(dot(normalize(f.eye.xyz - world), n));
+        fade = smoothstep(1.0, 0.25, away) * smoothstep(0.0, 0.12, low);
+    }
+    var c = vec4f(f.grid.rgb, f.grid.a * max(small, large));
+    // The line where V is 0 is the first axis.
+    c = mix(c, vec4f(f.axis_x.rgb, 1.0), axis.y);
+    c = mix(c, vec4f(f.axis_y.rgb, 1.0), axis.x);
+    c.a *= fade;
+    if c.a < 0.003 {
+        discard;
+    }
+    return c;
+}
+
+@fragment
+fn mask() -> @location(0) vec4f {
+    return o.tint;
+}
+
+@vertex
+fn whole(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+    return vec4f(select(-1.0, 3.0, i == 1u), select(-1.0, 3.0, i == 2u), 0.0, 1.0);
+}
+
+@group(1) @binding(0) var chosen: texture_2d<f32>;
+
+// A line around what the mask covers: the accent around the active object, a paler one around the
+// others.
+@fragment
+fn outline(@builtin(position) at: vec4f) -> @location(0) vec4f {
+    let here = textureLoad(chosen, vec2i(at.xy), 0).r;
+    let size = vec2i(f.size.xy);
+    let r = i32(ceil(1.5 * f.size.z));
+    var most = 0.0;
+    var near = 1e6;
+    for (var y = -r; y <= r; y++) {
+        for (var x = -r; x <= r; x++) {
+            let q = vec2i(at.xy) + vec2i(x, y);
+            if any(q < vec2i(0)) || any(q >= size) {
+                continue;
+            }
+            let v = textureLoad(chosen, q, 0).r;
+            if v > 0.1 && abs(v - here) > 0.1 {
+                most = max(most, v);
+                near = min(near, length(vec2f(f32(x), f32(y))));
+            }
+        }
+    }
+    // Only outside, or between two of them.
+    if most == 0.0 || here > most {
+        discard;
+    }
+    let cover = clamp(1.5 * f.size.z + 0.5 - near, 0.0, 1.0);
+    let c = select(mix(f.accent.rgb, vec3f(0.5), 0.45), f.accent.rgb, most > 0.75);
+    return vec4f(c, cover);
+}
