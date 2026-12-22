@@ -128,7 +128,9 @@ fn banner(ctx: &egui::Context) -> Splash {
         color(p.control_track),
     );
     let mut s = Splash::new("Relieve", env!("CARGO_PKG_VERSION"), colors)
-        .with_status(&i18n::tr("Getting things ready…"));
+        .with_status(&i18n::tr("Getting things ready…"))
+        .with_backdrop_jpeg(assets::BANNER)
+        .with_credit(&i18n::tr("Albrecht Dürer, Melencolia I, 1514"));
     if let Some((rgba, [w, h])) = assets::icon() {
         s = s.with_icon_rgba(rgba, w as u32, h as u32);
     }

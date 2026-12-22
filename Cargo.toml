@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/mesh", "crates/scene", "crates/io", "crates/render", "crates/engine", "crates/viewport", "apps/relieve-cli", "apps/relieve"]
+members = ["crates/mesh", "crates/scene", "crates/io", "crates/render", "crates/engine", "crates/viewport", "apps/relieve-cli", "apps/relieve", "xtask"]
 
 [workspace.package]
 version = "0.1.0-dev"

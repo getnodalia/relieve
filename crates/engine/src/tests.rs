@@ -312,6 +312,8 @@ fn no_command_breaks_whatever_it_is_given() {
             ("mode.toggle", json!({})),
         ],
     ];
+    let scratch = std::env::temp_dir().join(format!("relieve-junk-{}", std::process::id()));
+    std::fs::create_dir_all(&scratch).unwrap();
     for setup in setups {
         let start = || {
             let mut s = Session::new(starting());
@@ -333,7 +335,13 @@ fn no_command_breaks_whatever_it_is_given() {
             for n in &names {
                 tries.extend(odd.iter().map(|o| json!({ *n: o })));
             }
-            for p in tries {
+            for mut p in tries {
+                // A name that would do as a file's is written where tests write.
+                if let Some(v) = p.get_mut("path") {
+                    if v.as_str().is_some_and(|v| !v.is_empty()) {
+                        *v = json!(scratch.join("junk").to_string_lossy());
+                    }
+                }
                 let mut s = start();
                 if let Err(e) = s.execute(c.id, &p) {
                     assert!(!e.0.contains("broke inside"), "{} {p}: {e}", c.id);
@@ -345,6 +353,7 @@ fn no_command_breaks_whatever_it_is_given() {
             }
         }
     }
+    std::fs::remove_dir_all(&scratch).unwrap();
 }
 
 /// Long random work, where undoing everything must bring back the beginning.
