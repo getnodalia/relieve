@@ -1,0 +1,290 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! Documents, files, renders and the history.
+
+use super::{edit, Command, Needs};
+use crate::params::Params;
+use crate::{Done, EngineError, Session};
+use relieve_io::{ExportOptions, ImportOptions};
+use relieve_scene::{ObjectId, Scene, EXTENSION};
+use serde_json::json;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
+
+pub(super) const LIST: &[Command] = &[
+    edit(
+        "file.new",
+        "New",
+        "File",
+        "Ctrl+N",
+        Needs::Nothing,
+        "start: what it starts with, one of cube, empty, or a sample (cube); \
+         discard: true to lose unsaved changes (false)",
+        new,
+    )
+    .quiet(),
+    edit(
+        "file.open",
+        "Open…",
+        "File",
+        "Ctrl+O",
+        Needs::Nothing,
+        "path: a .relieve file, or one that can be imported; \
+         discard: true to lose unsaved changes (false)",
+        open,
+    )
+    .quiet(),
+    edit(
+        "file.save",
+        "Save",
+        "File",
+        "Ctrl+S",
+        Needs::Nothing,
+        "path: where, unless it has a place already",
+        save,
+    )
+    .quiet(),
+    edit(
+        "file.import",
+        "Import…",
+        "File",
+        "",
+        Needs::ObjectMode,
+        "path: a glb, gltf, obj, stl or ply file; yUp: whether Y is up in it (what is usual); \
+         scale: metres per unit (1)",
+        import,
+    ),
+    edit(
+        "file.export",
+        "Export…",
+        "File",
+        "Ctrl+Shift+E",
+        Needs::Nothing,
+        "path: a glb, gltf, obj, stl or ply file; selected: only what is selected (false); \
+         yUp: whether Y is up in it (what is usual); text: STL and PLY as text (false)",
+        export,
+    )
+    .quiet(),
+    edit(
+        "render.image",
+        "Render image",
+        "Render",
+        "F12",
+        Needs::Nothing,
+        "path: a png or exr file; samples: paths per pixel (the scene's); \
+         width: pixels across (the scene's); height: pixels down (the scene's)",
+        render,
+    )
+    .quiet(),
+    edit(
+        "edit.undo",
+        "Undo",
+        "Edit",
+        "Ctrl+Z",
+        Needs::Undo,
+        "",
+        |s, _| s.step(true),
+    )
+    .quiet(),
+    edit(
+        "edit.redo",
+        "Redo",
+        "Edit",
+        "Ctrl+Shift+Z",
+        Needs::Redo,
+        "",
+        |s, _| s.step(false),
+    )
+    .quiet(),
+];
+
+fn guard(s: &Session, p: Params<'_>) -> Result<(), EngineError> {
+    if s.is_unsaved() && !p.flag("discard", false)? {
+        return Err("there are unsaved changes; save them, or give “discard”: true".into());
+    }
+    Ok(())
+}
+
+fn new(s: &mut Session, p: Params<'_>) -> Done {
+    guard(s, p)?;
+    let scene = match p.text("start")?.unwrap_or("cube") {
+        "empty" => Scene::new(),
+        "cube" => crate::starting(),
+        name => crate::sample(name).ok_or_else(|| {
+            EngineError(format!(
+                "there is no start “{name}”; there are cube, empty, {}",
+                crate::SAMPLES.map(|s| s.0).join(", ")
+            ))
+        })?,
+    };
+    s.replace(scene, None);
+    Ok(json!({ "objects": s.scene().objects.len() }))
+}
+
+fn is_own(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case(EXTENSION))
+}
+
+fn open(s: &mut Session, p: Params<'_>) -> Done {
+    guard(s, p)?;
+    let path = PathBuf::from(p.need_text("path")?);
+    if is_own(&path) {
+        let scene = relieve_scene::load(&path)?;
+        s.replace(scene, Some(path));
+    } else {
+        let i = relieve_io::import(&path, &ImportOptions::default())?;
+        s.replace(i.scene, None);
+        s.warnings = i.warnings;
+    }
+    Ok(json!({ "objects": s.scene().objects.len(), "warnings": s.warnings }))
+}
+
+fn save(s: &mut Session, p: Params<'_>) -> Done {
+    let path = match p.text("path")?.filter(|t| !t.is_empty()) {
+        Some(t) => {
+            let path = PathBuf::from(t);
+            if is_own(&path) {
+                path
+            } else if path.extension().is_none() {
+                path.with_extension(EXTENSION)
+            } else {
+                return Err(EngineError(format!(
+                    "documents end in .{EXTENSION}; to write another kind of file, export it"
+                )));
+            }
+        }
+        None => s
+            .path
+            .clone()
+            .ok_or("the document has no place yet; give “path”")?,
+    };
+    relieve_scene::save(s.scene(), &path)?;
+    s.mark_saved(path.clone());
+    Ok(json!({ "path": path }))
+}
+
+/// Adds everything in `from` to `to`, with new numbers, and returns those of the objects.
+fn join(to: &mut Scene, from: Scene) -> Vec<ObjectId> {
+    let mut ids: HashMap<u32, u32> = HashMap::new();
+    for i in from.images {
+        let bytes = std::sync::Arc::unwrap_or_clone(i.bytes);
+        ids.insert(i.id, to.add_image(&i.name, bytes));
+    }
+    for mut m in from.materials {
+        let old = m.id;
+        for t in [
+            &mut m.base_texture,
+            &mut m.rough_metal_texture,
+            &mut m.normal_texture,
+            &mut m.emission_texture,
+            &mut m.occlusion_texture,
+        ] {
+            *t = t.and_then(|mut t| {
+                t.image = *ids.get(&t.image)?;
+                Some(t)
+            });
+        }
+        ids.insert(old, to.add_material(m));
+    }
+    let mut parents = Vec::new();
+    for mut o in from.objects {
+        if let Some(d) = o.mesh_mut() {
+            for s in &mut d.slots {
+                *s = s.and_then(|m| ids.get(&m).copied());
+            }
+        }
+        let new = to.add(&o.name, o.kind, o.transform, None);
+        if let Some(n) = to.object_mut(new) {
+            n.visible = o.visible;
+            n.rendered = o.rendered;
+        }
+        ids.insert(o.id, new);
+        parents.push((new, o.parent));
+    }
+    for (o, p) in &parents {
+        let p = p.and_then(|p| ids.get(&p).copied());
+        if let Some(o) = to.object_mut(*o) {
+            o.parent = p;
+        }
+    }
+    parents.into_iter().map(|p| p.0).collect()
+}
+
+fn import(s: &mut Session, p: Params<'_>) -> Done {
+    let path = PathBuf::from(p.need_text("path")?);
+    let options = ImportOptions {
+        y_up: p.get("yUp").map(|_| p.flag("yUp", true)).transpose()?,
+        scale: p.size("scale", 1.0)?,
+    };
+    let (scene, warnings) = if is_own(&path) {
+        (relieve_scene::load(&path)?, Vec::new())
+    } else {
+        let i = relieve_io::import(&path, &options)?;
+        (i.scene, i.warnings)
+    };
+    if s.scene().objects.len() + scene.objects.len() > relieve_scene::MAX_OBJECTS {
+        return Err("the scene would have too many objects".into());
+    }
+    let ids = join(s.scene_mut(), scene);
+    let new: HashSet<ObjectId> = ids.iter().copied().collect();
+    let tops: Vec<ObjectId> = s
+        .scene()
+        .objects
+        .iter()
+        .filter(|o| new.contains(&o.id) && o.parent.is_none_or(|p| !new.contains(&p)))
+        .map(|o| o.id)
+        .collect();
+    s.set_selected(tops);
+    s.warnings = warnings;
+    Ok(json!({ "objects": ids, "warnings": s.warnings }))
+}
+
+fn export(s: &mut Session, p: Params<'_>) -> Done {
+    let path = PathBuf::from(p.need_text("path")?);
+    let only = if p.flag("selected", false)? {
+        s.selected().to_vec()
+    } else {
+        Vec::new()
+    };
+    if only.is_empty() && p.flag("selected", false)? {
+        return Err("nothing is selected".into());
+    }
+    let options = ExportOptions {
+        y_up: p.get("yUp").map(|_| p.flag("yUp", true)).transpose()?,
+        text: p.flag("text", false)?,
+        only,
+    };
+    let files = relieve_io::export(s.scene(), &path, &options)?;
+    Ok(json!({ "files": files }))
+}
+
+fn render(s: &mut Session, p: Params<'_>) -> Done {
+    let path = PathBuf::from(p.need_text("path")?);
+    let ending = path
+        .extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase());
+    let exr = match ending.as_deref() {
+        Some("png") => false,
+        Some("exr") => true,
+        _ => return Err("the picture must be a .png or .exr file".into()),
+    };
+    let mut scene = s.scene().clone();
+    let r = &mut scene.render;
+    r.samples = p.count("samples", r.samples, 1, 65_536)?;
+    r.width = p.count("width", r.width, 1, 16_384)?;
+    r.height = p.count("height", r.height, 1, 16_384)?;
+    let started = std::time::Instant::now();
+    let film = relieve_render::render(&scene, &AtomicBool::new(false), |_, _| {})?;
+    let bytes = if exr {
+        relieve_render::encode_exr(&film, &scene.render)?
+    } else {
+        relieve_render::encode_png(&film, &scene.render)?
+    };
+    relieve_scene::write_atomic(&path, &bytes)
+        .map_err(|e| EngineError(format!("{}: {e}", path.display())))?;
+    Ok(json!({
+        "path": path, "width": film.width, "height": film.height, "samples": film.passes,
+        "seconds": started.elapsed().as_secs_f32()
+    }))
+}

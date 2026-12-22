@@ -1,0 +1,21 @@
+[package]
+name = "relieve-engine"
+description = "Relieve's session: selection, commands by id, undo and file dispatch. No UI"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+glam.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+relieve-mesh.workspace = true
+relieve-scene.workspace = true
+relieve-io.workspace = true
+relieve-render.workspace = true
+
+[lints]
+workspace = true
