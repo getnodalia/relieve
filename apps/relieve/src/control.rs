@@ -350,11 +350,12 @@ impl App {
 mod tests {
     use super::*;
 
-    fn say(s: &mut BufReader<TcpStream>, v: Value) -> Value {
+    /// Says one line and hands back the line that answers, as it came.
+    fn say(s: &mut BufReader<TcpStream>, v: Value) -> String {
         writeln!(s.get_mut(), "{v}").unwrap();
         let mut line = String::new();
         s.read_line(&mut line).unwrap();
-        serde_json::from_str(&line).unwrap_or(Value::Null)
+        line.trim_end().to_owned()
     }
 
     #[test]
@@ -376,16 +377,22 @@ mod tests {
             json!({"method": "ui.state"}),
             json!(3),
         ] {
-            assert_eq!(say(&mut knock(), bad)["error"], "wrong token");
+            assert_eq!(
+                say(&mut knock(), bad),
+                json!({"error": "wrong token"}).to_string()
+            );
         }
         assert!(c.asked.try_recv().is_err());
         let mut s = knock();
-        assert_eq!(say(&mut s, json!({"token": v["token"]}))["ok"], true);
+        assert_eq!(
+            say(&mut s, json!({"token": v["token"]})),
+            json!({"ok": true}).to_string()
+        );
         std::thread::spawn(move || {
             let a = c.asked.recv().unwrap();
             a.answer.send(Ok(json!(a.method))).unwrap();
         });
         let back = say(&mut s, json!({"id": 7, "method": "ui.state"}));
-        assert_eq!(back, json!({"id": 7, "result": "ui.state"}));
+        assert_eq!(back, json!({"id": 7, "result": "ui.state"}).to_string());
     }
 }
