@@ -1171,10 +1171,10 @@ impl App {
                 .show(|ui| self.add_menu(ui, look));
             for (id, icon) in [
                 ("object.duplicate", "copy"),
-                ("object.join", "join"),
-                ("ui.unite", "union"),
-                ("ui.subtract", "subtract"),
-                ("ui.intersect", "intersect"),
+                ("object.join", "group"),
+                ("ui.unite", "pathfinder-unite"),
+                ("ui.subtract", "pathfinder-minus-front"),
+                ("ui.intersect", "pathfinder-intersect"),
                 ("object.delete", "delete"),
             ] {
                 let live = self.can(id);

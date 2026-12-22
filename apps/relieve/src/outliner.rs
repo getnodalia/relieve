@@ -178,7 +178,7 @@ impl App {
                 });
                 if !visible || r.hovered() || e.hovered() {
                     let q = Rect::from_center_size(eye.center(), vec2(15.0, 15.0));
-                    let name = if visible { "preview" } else { "eye-off" };
+                    let name = if visible { "view" } else { "eye-off" };
                     icon(ui, q, name, color(p.text_tertiary));
                 }
                 if e.clicked() {

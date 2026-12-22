@@ -134,6 +134,14 @@ impl MeshData {
         }
     }
 
+    /// Lets the edges a cut leaves show on a mesh that was smooth all over.
+    pub fn show_edges(&mut self) {
+        const ANGLE: f32 = 40.0;
+        if self.smooth_angle >= smooth_angle() {
+            self.smooth_angle = ANGLE;
+        }
+    }
+
     /// The material of a slot.
     pub fn slot(&self, i: u16) -> Option<MaterialId> {
         // Faces past the last slot use the last one.

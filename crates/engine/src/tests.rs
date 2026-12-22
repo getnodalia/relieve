@@ -285,6 +285,7 @@ fn a_boolean_modifier_follows_the_other_object() {
     assert!((volume(&s) - 7.0).abs() < 1e-5);
     run(&mut s, "select.objects", json!({"objects": [tool]}));
     assert!(!s.active().unwrap().visible);
+    assert!(s.scene().object(id).unwrap().mesh().unwrap().smooth_angle < 90.0);
     run(&mut s, "transform.move", json!({"by": [-1, 0, 0]}));
     assert!((volume(&s) - 6.0).abs() < 1e-5);
     // Neither may need the other in turn, nor itself.

@@ -506,7 +506,7 @@ impl App {
                             }),
                         );
                         ui.add_space(6.0);
-                        let eye = if m.enabled { "preview" } else { "eye-off" };
+                        let eye = if m.enabled { "view" } else { "eye-off" };
                         let says = if m.enabled {
                             tr("Turn off")
                         } else {

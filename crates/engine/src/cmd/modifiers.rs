@@ -133,6 +133,9 @@ fn add(s: &mut Session, p: Params<'_>) -> Done {
     }
     let name = s.called(&name);
     let d = data(s)?;
+    if matches!(modifier, Modifier::Boolean { .. }) {
+        d.show_edges();
+    }
     d.modifiers.push(Entry {
         name,
         enabled: true,

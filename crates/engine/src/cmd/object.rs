@@ -503,6 +503,7 @@ fn combine(s: &mut Session, p: Params<'_>) -> Done {
         d.mesh = Arc::new(all);
         d.slots = slots;
         d.modifiers.clear();
+        d.show_edges();
     }
     if !keep {
         let others = t.others.iter().map(|o| o.0).collect();
