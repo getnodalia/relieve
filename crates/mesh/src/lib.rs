@@ -7,8 +7,10 @@
 //! the operations can rely on them.
 
 mod bevel;
+mod boolean;
 mod deform;
 mod edit;
+mod exact;
 mod loops;
 mod mesh;
 pub mod modifier;
@@ -23,6 +25,7 @@ mod uv;
 mod tests;
 
 pub use bevel::bevel_edges;
+pub use boolean::{boolean, BooleanKind};
 pub use deform::{displace, simple_deform, smooth_vertices, Axis, DeformKind};
 pub use edit::{
     bridge, delete_edges, delete_faces, delete_vertices, dissolve_edges, extrude_faces, fill,
@@ -37,3 +40,5 @@ pub use select::{grow, linked, shrink, SelectMode, Selection};
 pub use subdivide::{catmull_clark, subdivide_faces};
 pub use topology::{Edge, Topology};
 pub use uv::{unwrap_box, unwrap_charts, unwrap_planar, unwrap_sphere};
+#[cfg(test)]
+mod boolean_tests;

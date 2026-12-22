@@ -7,7 +7,7 @@ use crate::params::{patched, Params};
 use crate::session::Mode;
 use crate::{Done, EngineError, Session};
 use glam::{Mat4, Vec3};
-use relieve_mesh::{self as mesh, Mesh};
+use relieve_mesh::{self as mesh, boolean, BooleanKind, Mesh};
 use relieve_scene::{
     Camera, CameraKind, Evaluator, Light, LightKind, MaterialId, MeshData, ObjectId, ObjectKind,
     Transform, MAX_OBJECTS,
@@ -93,6 +93,16 @@ pub(super) const LIST: &[Command] = &[
         Needs::Objects,
         "",
         join,
+    ),
+    edit(
+        "object.boolean",
+        "Combine solids",
+        "",
+        "",
+        Needs::Objects,
+        "operation: union, difference or intersection (difference), of the active mesh with the \
+         other selected ones; keep: whether the others stay (false)",
+        combine,
     ),
     edit(
         "object.set",
@@ -392,56 +402,114 @@ fn duplicate(s: &mut Session, p: Params<'_>) -> Done {
     Ok(json!({ "objects": out }))
 }
 
-fn join(s: &mut Session, _: Params<'_>) -> Done {
+/// The active mesh as edited with its slots, and the other selected ones as it sees them with
+/// all their modifiers. Each has a slot at least.
+struct Together {
+    id: ObjectId,
+    main: (Mesh, Vec<Option<MaterialId>>),
+    others: Vec<(ObjectId, Mesh, Vec<Option<MaterialId>>)>,
+}
+
+fn together(s: &Session) -> Result<Together, EngineError> {
     let id = s.active().map(|o| o.id).ok_or("select meshes first")?;
-    let others: Vec<ObjectId> = s
-        .selected()
-        .iter()
-        .copied()
-        .filter(|i| *i != id && s.scene().object(*i).is_some_and(|o| o.mesh().is_some()))
-        .collect();
-    if others.is_empty() {
-        return Err("select two or more meshes to join them".into());
-    }
-    let places = s.scene().matrices();
-    let into = places.get(&id).copied().unwrap_or_default().inverse();
-    if !into.is_finite() {
-        return Err("the active object has no size".into());
-    }
     let main = s
         .scene()
         .object(id)
         .and_then(|o| o.mesh())
         .ok_or("the active object is not a mesh")?;
-    let mut all = (*main.mesh).clone();
-    let mut slots = main.slots.clone();
+    let into = s.scene().matrix(id).inverse();
+    if !into.is_finite() {
+        return Err("the active object has no size".into());
+    }
+    let slots = |of: &[Option<MaterialId>]| match of {
+        [] => vec![None],
+        all => all.to_vec(),
+    };
     let mut ev = Evaluator::default();
-    for o in &others {
-        let (Some(d), Some(at)) = (s.scene().object(*o).and_then(|o| o.mesh()), places.get(o))
-        else {
+    let mut others = Vec::new();
+    for o in s.selected().iter().copied().filter(|i| *i != id) {
+        let Some(d) = s.scene().object(o).and_then(|o| o.mesh()) else {
             continue;
         };
-        let mut m: Mesh = (*ev.get(*o, d).mesh).clone();
-        m.transform(into * *at);
-        if slots.is_empty() {
-            slots.push(None);
-        }
+        let mut m: Mesh = (*ev.get(s.scene(), o, d).mesh).clone();
+        m.transform(into * s.scene().matrix(o));
+        others.push((o, m, slots(&d.slots)));
+    }
+    if others.is_empty() {
+        return Err("select two or more meshes".into());
+    }
+    let main = ((*main.mesh).clone(), slots(&main.slots));
+    Ok(Together { id, main, others })
+}
+
+fn join(s: &mut Session, _: Params<'_>) -> Done {
+    let t = together(s)?;
+    let (mut all, mut slots) = t.main;
+    for (_, m, its) in &t.others {
         let first = u16::try_from(slots.len()).map_err(|_| "that is too many materials")?;
-        all.append(&m, first)?;
-        slots.extend(&d.slots);
-        if d.slots.is_empty() {
-            slots.push(None);
-        }
+        all.append(m, first)?;
+        slots.extend(its);
     }
     all.check()?;
     tidy_slots(&mut all, &mut slots);
-    if let Some(d) = s.scene_mut().object_mut(id).and_then(|o| o.mesh_mut()) {
+    if let Some(d) = s.scene_mut().object_mut(t.id).and_then(|o| o.mesh_mut()) {
         d.mesh = Arc::new(all);
         d.slots = slots;
     }
-    s.scene_mut().remove(&others.into_iter().collect());
-    s.set_selected(vec![id]);
-    Ok(json!({ "object": id }))
+    let others = t.others.iter().map(|o| o.0).collect();
+    s.scene_mut().remove(&others);
+    s.set_selected(vec![t.id]);
+    Ok(json!({ "object": t.id }))
+}
+
+fn combine(s: &mut Session, p: Params<'_>) -> Done {
+    let kind = match p.choice("operation", &["difference", "union", "intersection"])? {
+        "union" => BooleanKind::Union,
+        "intersection" => BooleanKind::Intersection,
+        _ => BooleanKind::Difference,
+    };
+    let keep = p.flag("keep", false)?;
+    let t = together(s)?;
+    // The active one counts as it looks: its modifiers are applied first.
+    let mut ev = Evaluator::default();
+    let shown = s.scene().object(t.id).and_then(|o| o.mesh());
+    let shown = shown.map(|d| ev.get(s.scene(), t.id, d));
+    if shown.is_some_and(|e| !e.failed.is_empty()) {
+        return Err("one of its modifiers does not work; take it off first".into());
+    }
+    let (first, mut slots) = t.main;
+    let mut all = shown.map_or(first, |e| (*e.mesh).clone());
+    for (_, mut m, its) in t.others.iter().cloned() {
+        let from = slots.len();
+        if from + its.len() > usize::from(u16::MAX) {
+            return Err("that is too many materials".into());
+        }
+        let to: Vec<u16> = (0..m.face_count())
+            .map(|f| (from + usize::from(m.material(f)).min(its.len() - 1)) as u16)
+            .collect();
+        for (i, _) in its.iter().enumerate() {
+            let slot = (from + i) as u16;
+            m.set_material(slot, |f| to[f] == slot);
+        }
+        slots.extend(its);
+        all = boolean(&all, &m, kind)?;
+    }
+    if all.is_empty() {
+        return Err("nothing would be left".into());
+    }
+    tidy_slots(&mut all, &mut slots);
+    let faces = all.face_count();
+    if let Some(d) = s.scene_mut().object_mut(t.id).and_then(|o| o.mesh_mut()) {
+        d.mesh = Arc::new(all);
+        d.slots = slots;
+        d.modifiers.clear();
+    }
+    if !keep {
+        let others = t.others.iter().map(|o| o.0).collect();
+        s.scene_mut().remove(&others);
+    }
+    s.set_selected(vec![t.id]);
+    Ok(json!({ "object": t.id, "faces": faces }))
 }
 
 /// Puts faces with the same material in the same slot.

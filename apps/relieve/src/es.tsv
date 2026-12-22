@@ -47,6 +47,7 @@ Besides the scene	Además de la escena
 Bevel	Bisel
 Bevel edges	Biselar aristas
 Board	Tabla
+Boolean	Booleana
 Both sides	Las dos caras
 Bottle	Botella
 Bottom	Abajo
@@ -59,6 +60,7 @@ Camera	Cámara
 Cancel	Cancelar
 Celadon glaze	Esmalte celadón
 Charts	Por partes
+Choose an object	Elige un objeto
 Choose…	Elegir…
 Circle	Círculo
 Clean	Limpia
@@ -69,6 +71,7 @@ Closed	Cerrada
 Color	Color
 Colors	Colores
 Colours, language and size of the window.	Los colores, el idioma y el tamaño de la ventana.
+Combine solids	Combinar sólidos
 Cone	Cono
 Copies	Copias
 Counts in the status bar	Recuento en la barra de estado
@@ -156,6 +159,7 @@ In steps	A saltos
 In the view	En la vista
 Ink glaze	Esmalte tinta
 Inset faces	Insertar caras
+Intersect	Intersecar
 Invert	Invertir
 It shows	Enseña
 Jar	Tarro
@@ -182,6 +186,7 @@ Long	Largo
 Loop cut	Corte en bucle
 Margin	Margen
 Material	Material
+Material of the cut	Material del corte
 Materials	Materiales
 Maximize	Maximizar
 Menu	Menú
@@ -235,6 +240,7 @@ Open borders	Bordes abiertos
 Open the copy	Abrir la copia
 Opening {}…	Abriendo {}…
 Open…	Abrir…
+Operation	Operación
 Origin to geometry	Origen a la geometría
 Orthographic	Ortográfica
 Own	Propio
@@ -360,6 +366,7 @@ Strength	Fuerza
 Study in stone	Estudio en piedra
 Subdivide	Subdividir
 Subdivision	Subdivisión
+Subtract	Restar
 Sun	Sol
 Sun light	Luz de sol
 Surface	Superficie
@@ -407,6 +414,7 @@ Turns the view	Gira la vista
 Twist	Retorcer
 Undo	Deshacer
 Unfold	Desplegar
+Unite	Unir en uno
 Untitled	Sin título
 Unwrap	Desplegar UV
 Unwrap: {}	Desplegar UV: {}
@@ -450,6 +458,9 @@ a picture was left out: {}	se dejó fuera una imagen: {}
 a setting is wrong: {}	un ajuste está mal: {}
 along its own {}	a lo largo de su propio eje {}
 along {}	a lo largo de {}
+an object cannot work with itself or with one that needs it	un objeto no puede usarse a sí mismo ni a otro que dependa de él
+both must be closed solids, without holes in their surface	los dos deben ser sólidos cerrados, sin huecos en la superficie
+choose the other object	elige el otro objeto
 cuts: {}	cortes: {}
 enter edit mode first	entra antes en el modo de edición
 face {} has repeated or too few vertices	la cara {} tiene vértices repetidos o le faltan
@@ -459,6 +470,11 @@ it is neither PNG nor JPEG	no es ni PNG ni JPEG
 leave edit mode first	sal antes del modo de edición
 leave edit mode to apply modifiers	sal del modo de edición para aplicar modificadores
 nothing is selected	no hay nada seleccionado
+nothing would be left	no quedaría nada
+one of its modifiers does not work; take it off first	uno de sus modificadores no funciona; quítalo antes
+one of the objects has no size	uno de los objetos no tiene tamaño
+one of them is flat	uno de los dos es plano
+one of them passes through itself, so its inside cannot be told from its outside	uno de los dos se atraviesa a sí mismo y no se distingue su interior del exterior
 only a mesh can have a material; select one	solo una malla puede tener material; selecciona una
 select a mesh first	selecciona antes una malla
 select an object first	selecciona antes un objeto
@@ -470,10 +486,12 @@ select only some of the faces	selecciona solo algunas de las caras
 select the children first and the parent last	selecciona primero los hijos y al final el padre
 select the edge the cut goes through	selecciona la arista por la que pasa el corte
 select the faces that should have it	selecciona las caras que deben tenerlo
+select two or more meshes	selecciona dos mallas o más
 select two or more meshes to join them	selecciona dos o más mallas para unirlas
 that is not a camera	eso no es una cámara
 that is not a light	eso no es una luz
 that is too far	eso está demasiado lejos
+that is too many materials	son demasiados materiales
 the active object has no size	el objeto activo no tiene tamaño
 the active object is not a mesh	el objeto activo no es una malla
 the file could not be read	no se pudo leer el archivo
@@ -484,6 +502,7 @@ the mesh is broken: {}	la malla está rota: {}
 the object being edited is gone	el objeto que se editaba ya no está
 the object has no modifiers	el objeto no tiene modificadores
 the object is flat; reset its scale first	el objeto está aplastado; restablece antes su escala
+the other object is gone	el otro objeto ya no está
 the picture has no size	la imagen no tiene tamaño
 the picture is larger than 1 GB	la imagen ocupa más de 1 GB
 the picture is not ready	la imagen no está lista
@@ -493,6 +512,7 @@ the scene has no camera; add one to render it	la escena no tiene cámara; añade
 the scene is full	la escena está llena
 the scene would have too many objects	la escena tendría demasiados objetos
 the scene's camera is gone; choose another	la cámara de la escena ya no está; elige otra
+the two objects need each other	los dos objetos dependen el uno del otro
 the width must be greater than zero	el ancho debe ser mayor que cero
 the “{}” part was left out	se dejó fuera la parte «{}»
 there are unsaved changes; save them, or give “discard”: true	hay cambios sin guardar

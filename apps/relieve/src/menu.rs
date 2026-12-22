@@ -32,6 +32,15 @@ pub const OWN: &[(&str, &str, &str, &str)] = &[
     ("ui.about", "About Relieve", "", ""),
 ];
 
+/// Commands with a word said: id, the command it stands for, and label. Each comes in the menus
+/// after the command that goes with it.
+pub const SAID: [(&str, &str, &str); 4] = [
+    ("ui.unite", "object.boolean", "Unite"),
+    ("ui.subtract", "object.boolean", "Subtract"),
+    ("ui.intersect", "object.boolean", "Intersect"),
+    ("ui.shadeFlat", "object.shade", "Shade flat"),
+];
+
 /// The menus, in order.
 pub const MENUS: [&str; 9] = [
     "File",
@@ -138,8 +147,12 @@ pub fn items(menu: &str) -> Vec<Item> {
             );
         }
         // Those that need a word said first.
-        if c.id == "object.shade" {
-            list.push(item("ui.shadeFlat", tr("Shade flat"), ""));
+        let after = match c.id {
+            "object.join" => "object.boolean",
+            id => id,
+        };
+        for s in SAID.iter().filter(|s| s.1 == after) {
+            list.push(item(s.0, tr(s.2), ""));
         }
     }
     list.extend(
@@ -218,8 +231,8 @@ pub fn written(keys: &str) -> String {
 
 /// The name of something that can be done, and its keys.
 pub fn label_of(id: &str) -> (String, &'static str) {
-    if id == "ui.shadeFlat" {
-        return (tr("Shade flat"), "");
+    if let Some(s) = SAID.iter().find(|s| s.0 == id) {
+        return (tr(s.2), "");
     }
     let own = OWN.iter().map(|o| (o.0, o.1, o.3));
     commands()
@@ -236,7 +249,7 @@ pub fn known(id: &str) -> Option<&'static str> {
         .map(|c| c.id)
         .chain(OWN.iter().map(|o| o.0))
         .chain(shapes)
-        .chain(["ui.shadeFlat"])
+        .chain(SAID.iter().map(|s| s.0))
         .find(|i| *i == id)
 }
 

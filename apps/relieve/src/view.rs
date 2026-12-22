@@ -215,7 +215,7 @@ impl App {
                 let Some(m) = places.get(&o.id) else { continue };
                 match o.mesh() {
                     Some(d) => {
-                        let Some((lo, hi)) = self.ev.get(o.id, d).mesh.bounds() else {
+                        let Some((lo, hi)) = self.ev.get(scene, o.id, d).mesh.bounds() else {
                             continue;
                         };
                         for i in 0..8 {

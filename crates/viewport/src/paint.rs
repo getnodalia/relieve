@@ -614,7 +614,7 @@ impl Painter {
             if !order.scene.is_shown(o.id) || !place.is_finite() {
                 continue;
             }
-            let mesh = &ev.get(o.id, d).mesh;
+            let mesh = &ev.get(order.scene, o.id, d).mesh;
             let angle = d.smooth_angle;
             let fresh = self
                 .solids

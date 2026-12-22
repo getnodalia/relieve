@@ -229,6 +229,76 @@ fn joining_keeps_shapes_and_materials() {
 }
 
 #[test]
+fn solids_combine_and_keep_their_materials() {
+    let start = || {
+        let mut s = new();
+        run(&mut s, "object.add", json!({"location": [1, 1, 1]}));
+        run(&mut s, "material.add", json!({"name": "tool"}));
+        run(&mut s, "object.add", json!({"location": [0, 0, 0]}));
+        run(&mut s, "material.add", json!({"name": "body"}));
+        run(
+            &mut s,
+            "select.objects",
+            json!({"objects": ["Cube", "Cube 2"]}),
+        );
+        s
+    };
+    for (operation, volume, faces) in [
+        ("union", 15.0, 12),
+        ("difference", 7.0, 9),
+        ("intersection", 1.0, 6),
+    ] {
+        let mut s = start();
+        run(&mut s, "object.boolean", json!({"operation": operation}));
+        let d = s.active().unwrap().mesh().unwrap();
+        assert!((d.mesh.volume() - volume).abs() < 1e-5, "{operation}");
+        assert_eq!((d.mesh.face_count(), d.slots.len()), (faces, 2));
+        assert_eq!(s.scene().objects.len(), 1);
+        run(&mut s, "edit.undo", json!({}));
+        assert_eq!(s.scene().objects.len(), 2);
+    }
+    let mut s = start();
+    run(&mut s, "object.boolean", json!({"keep": true}));
+    assert_eq!(s.scene().objects.len(), 2);
+}
+
+#[test]
+fn a_boolean_modifier_follows_the_other_object() {
+    let mut s = new();
+    let tool = run(&mut s, "object.add", json!({"location": [1, 1, 1]}));
+    let body = run(&mut s, "object.add", json!({}));
+    let (tool, body) = (tool["object"].clone(), body["object"].clone());
+    run(&mut s, "select.objects", json!({"objects": [tool, body]}));
+    run(
+        &mut s,
+        "modifier.add",
+        json!({"type": "boolean", "hide": true}),
+    );
+    let id = body.as_u64().unwrap() as u32;
+    let mut ev = relieve_scene::Evaluator::default();
+    let mut volume = |s: &Session| {
+        let d = s.scene().object(id).unwrap().mesh().unwrap();
+        let e = ev.get(s.scene(), id, d);
+        assert!(e.failed.is_empty(), "{:?}", e.failed);
+        e.mesh.volume()
+    };
+    assert!((volume(&s) - 7.0).abs() < 1e-5);
+    run(&mut s, "select.objects", json!({"objects": [tool]}));
+    assert!(!s.active().unwrap().visible);
+    run(&mut s, "transform.move", json!({"by": [-1, 0, 0]}));
+    assert!((volume(&s) - 6.0).abs() < 1e-5);
+    // Neither may need the other in turn, nor itself.
+    for with in [&body, &tool] {
+        let p = json!({"type": "boolean", "with": with});
+        assert!(s.execute("modifier.add", &p).is_err());
+    }
+    run(&mut s, "select.objects", json!({"objects": [body]}));
+    run(&mut s, "modifier.apply", json!({}));
+    let d = s.active().unwrap().mesh().unwrap();
+    assert!((d.mesh.volume() - 6.0).abs() < 1e-5 && d.modifiers.is_empty());
+}
+
+#[test]
 fn unsaved_work_is_not_lost_in_silence() {
     let dir = std::env::temp_dir().join(format!("relieve-engine-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -271,7 +341,7 @@ fn samples_are_sound() {
         for o in &s.objects {
             if let Some(d) = o.mesh() {
                 d.mesh.check().unwrap();
-                let e = ev.get(o.id, d);
+                let e = ev.get(&s, o.id, d);
                 assert!(e.failed.is_empty(), "{}: {:?}", o.name, e.failed);
             }
         }
@@ -395,6 +465,11 @@ fn random_work_stays_sound_and_can_be_undone() {
         ("modifier.apply", json!({})),
         ("material.add", json!({})),
         ("object.duplicate", json!({"by": [1, 0, 0]})),
+        (
+            "object.boolean",
+            json!({"operation": "union", "keep": true}),
+        ),
+        ("modifier.add", json!({"type": "boolean"})),
         ("object.join", json!({})),
         ("mode.toggle", json!({})),
         ("select.all", json!({})),

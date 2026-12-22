@@ -2,6 +2,7 @@
 //! Modifiers: operations kept as a list on an object and worked out again whenever the mesh
 //! under them changes, so that nothing is lost by trying them.
 
+use crate::boolean::{boolean, BooleanKind};
 use crate::deform::{displace, simple_deform, smooth_vertices, Axis, DeformKind};
 use crate::edit::{merge_by_distance, mirror_geometry, solidify};
 use crate::mesh::{Mesh, MeshError, MAX_CORNERS, MAX_VERTICES};
@@ -97,11 +98,21 @@ pub enum Modifier {
     },
     /// Splits every face into triangles.
     Triangulate,
+    /// Joins another object to it, cuts it away or keeps what both share.
+    Boolean {
+        /// Which.
+        operation: BooleanKind,
+        /// The other object, by its number.
+        with: Option<u32>,
+        /// The slot of the material of the faces that come from the other.
+        #[serde(default)]
+        slot: u16,
+    },
 }
 
 impl Modifier {
     /// The name of each kind, as commands and files use it.
-    pub const KINDS: [&'static str; 10] = [
+    pub const KINDS: [&'static str; 11] = [
         "subdivision",
         "mirror",
         "array",
@@ -112,6 +123,7 @@ impl Modifier {
         "smooth",
         "weld",
         "triangulate",
+        "boolean",
     ];
 
     /// A modifier with settings to start from. `size` is the length of the mesh's diagonal.
@@ -162,6 +174,11 @@ impl Modifier {
             },
             "weld" => Modifier::Weld { distance: 0.001 },
             "triangulate" => Modifier::Triangulate,
+            "boolean" => Modifier::Boolean {
+                operation: BooleanKind::Difference,
+                with: None,
+                slot: 0,
+            },
             _ => return None,
         })
     }
@@ -179,11 +196,21 @@ impl Modifier {
             Modifier::Smooth { .. } => "smooth",
             Modifier::Weld { .. } => "weld",
             Modifier::Triangulate => "triangulate",
+            Modifier::Boolean { .. } => "boolean",
         }
     }
 
-    /// The mesh after this modifier.
-    pub fn apply(&self, mesh: &Mesh) -> Result<Mesh, MeshError> {
+    /// The other object it works with.
+    pub fn other(&self) -> Option<u32> {
+        match self {
+            Modifier::Boolean { with, .. } => *with,
+            _ => None,
+        }
+    }
+
+    /// The mesh after this modifier. `other` gives the mesh of another object, placed as this one
+    /// sees it.
+    pub fn apply(&self, mesh: &Mesh, other: &mut Others<'_>) -> Result<Mesh, MeshError> {
         match self {
             Modifier::Subdivision { levels, simple } => catmull_clark(mesh, *levels, *simple),
             Modifier::Mirror { axes, weld } => {
@@ -229,6 +256,16 @@ impl Modifier {
             Modifier::Smooth { factor, times } => Ok(smooth_vertices(mesh, *factor, *times, None)),
             Modifier::Weld { distance } => Ok(merge_by_distance(mesh, *distance, None).0),
             Modifier::Triangulate => Ok(mesh.triangulated()),
+            Modifier::Boolean {
+                operation,
+                with,
+                slot,
+            } => {
+                let with = with.ok_or(MeshError::Selection("choose the other object"))?;
+                let mut tool = other(with)?;
+                tool.set_material(*slot, |_| true);
+                boolean(mesh, &tool, *operation)
+            }
         }
     }
 }
@@ -290,12 +327,15 @@ pub struct Entry {
     pub modifier: Modifier,
 }
 
+/// Gives the mesh of another object, or says why it cannot.
+pub type Others<'a> = dyn FnMut(u32) -> Result<Mesh, MeshError> + 'a;
+
 /// Runs the list on `mesh`. A modifier that fails is left out and named in the second result.
-pub fn run(mesh: &Mesh, list: &[Entry]) -> (Mesh, Vec<(usize, MeshError)>) {
+pub fn run(mesh: &Mesh, list: &[Entry], other: &mut Others<'_>) -> (Mesh, Vec<(usize, MeshError)>) {
     let mut out = mesh.clone();
     let mut failed = Vec::new();
     for (i, e) in list.iter().enumerate().filter(|(_, e)| e.enabled) {
-        match e.modifier.apply(&out) {
+        match e.modifier.apply(&out, other) {
             Ok(m) => out = m,
             Err(why) => failed.push((i, why)),
         }

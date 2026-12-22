@@ -350,6 +350,35 @@ impl Scene {
         out
     }
 
+    /// Whether the modifiers of `id` work with `with`, itself or through others.
+    pub fn needs(&self, id: ObjectId, with: ObjectId) -> bool {
+        let mut known = HashSet::new();
+        let mut todo = vec![id];
+        while let Some(at) = todo.pop() {
+            let list = self.object(at).and_then(|o| o.mesh());
+            for m in list.into_iter().flat_map(|d| &d.modifiers) {
+                match m.modifier.other() {
+                    Some(o) if o == with => return true,
+                    Some(o) if known.insert(o) => todo.push(o),
+                    _ => {}
+                }
+            }
+        }
+        false
+    }
+
+    /// Where one object is in the world.
+    pub fn matrix(&self, id: ObjectId) -> Mat4 {
+        let mut out = Mat4::IDENTITY;
+        let mut at = self.object(id);
+        for _ in 0..self.objects.len() + 1 {
+            let Some(o) = at else { break };
+            out = o.transform.matrix() * out;
+            at = o.parent.and_then(|p| self.object(p));
+        }
+        out
+    }
+
     /// Whether an object and everything it hangs from is shown.
     pub fn is_shown(&self, id: ObjectId) -> bool {
         let mut at = self.object(id);

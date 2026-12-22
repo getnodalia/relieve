@@ -124,7 +124,7 @@ fn surface_at(
         let Some((from, along)) = local(view, at, m) else {
             continue;
         };
-        if let Some((t, _)) = meet(&ev.get(o.id, d).mesh, from, along) {
+        if let Some((t, _)) = meet(&ev.get(scene, o.id, d).mesh, from, along) {
             if t > 0.0 && best.is_none_or(|b| t < b.1) {
                 let at = m.transform_point3(from + along * t);
                 best = Some((Under { id: o.id, at }, t));
@@ -157,7 +157,7 @@ pub fn objects_in(
         }
         let hit = match (o.mesh(), places.get(&o.id)) {
             (Some(d), Some(m)) => {
-                let mesh = &ev.get(o.id, d).mesh;
+                let mesh = &ev.get(scene, o.id, d).mesh;
                 let mut ps = mesh.positions().iter();
                 ps.any(|p| inside(m.transform_point3(*p)))
             }

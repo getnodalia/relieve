@@ -291,14 +291,17 @@ fn every_modifier_starts_well_on_a_solid() {
         cylinder(1.0, 2.0, 24),
     ] {
         for kind in Modifier::KINDS {
-            let modifier = Modifier::starting(kind, 2.0).unwrap();
+            let mut modifier = Modifier::starting(kind, 2.0).unwrap();
+            if let Modifier::Boolean { with, .. } = &mut modifier {
+                *with = Some(1);
+            }
             assert_eq!(modifier.kind(), kind);
             let e = Entry {
                 name: kind.into(),
                 enabled: true,
                 modifier,
             };
-            let (m, failed) = run(&base, std::slice::from_ref(&e));
+            let (m, failed) = run(&base, std::slice::from_ref(&e), &mut |_| Ok(cube(1.0)));
             assert!(failed.is_empty(), "{kind}: {failed:?}");
             m.check().unwrap();
             // Mirroring a shape across its own middle folds it onto itself.

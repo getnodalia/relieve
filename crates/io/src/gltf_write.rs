@@ -362,7 +362,7 @@ pub(crate) fn write(
         }
         match &o.kind {
             ObjectKind::Mesh(d) => {
-                let mesh = ev.get(o.id, d).mesh.clone();
+                let mesh = ev.get(scene, o.id, d).mesh.clone();
                 let slots: Vec<Option<usize>> = d
                     .slots
                     .iter()

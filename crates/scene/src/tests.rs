@@ -159,7 +159,10 @@ fn modifiers_are_worked_out_once() {
     let s = sample();
     let mut ev = Evaluator::default();
     let o = &s.objects[0];
-    let first = ev.get(o.id, o.mesh().unwrap()).mesh.clone();
+    let first = ev.get(&s, o.id, o.mesh().unwrap()).mesh.clone();
     assert!(first.face_count() > 100);
-    assert!(Arc::ptr_eq(&first, &ev.get(o.id, o.mesh().unwrap()).mesh));
+    assert!(Arc::ptr_eq(
+        &first,
+        &ev.get(&s, o.id, o.mesh().unwrap()).mesh
+    ));
 }

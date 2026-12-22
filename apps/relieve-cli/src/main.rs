@@ -155,7 +155,7 @@ fn validate(a: &Args<'_>) -> Out {
             say(&format!("{}: {e}", o.name));
             bad += 1;
         }
-        for (i, e) in &ev.get(o.id, d).failed {
+        for (i, e) in &ev.get(s.scene(), o.id, d).failed {
             let name = d.modifiers.get(*i).map_or("", |m| m.name.as_str());
             say(&format!("{}, modifier {name}: {e}", o.name));
             bad += 1;

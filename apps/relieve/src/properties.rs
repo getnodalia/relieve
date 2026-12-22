@@ -13,7 +13,7 @@ use glam::Vec3;
 use nodalia_theme::creator::{secondary_button, Look};
 use nodalia_theme::for_egui::color;
 use relieve_mesh::modifier::Modifier;
-use relieve_mesh::{Axis, DeformKind};
+use relieve_mesh::{Axis, BooleanKind, DeformKind};
 use relieve_scene::{
     AlphaMode, CameraKind, LightKind, Material, Object, ObjectKind, Texture, ToneMap, WorldKind,
 };
@@ -38,7 +38,7 @@ pub const TABS: [(Tab, &str, &str); 5] = [
 ];
 
 /// The names of the modifiers.
-const MODIFIERS: [(&str, &str); 10] = [
+const MODIFIERS: [(&str, &str); 11] = [
     ("subdivision", "Subdivision"),
     ("mirror", "Mirror"),
     ("array", "Array"),
@@ -49,6 +49,7 @@ const MODIFIERS: [(&str, &str); 10] = [
     ("smooth", "Smooth"),
     ("weld", "Weld"),
     ("triangulate", "Triangulate"),
+    ("boolean", "Boolean"),
 ];
 
 fn neat(v: f64) -> f64 {
@@ -382,7 +383,7 @@ impl App {
 
     fn mesh(&mut self, ui: &mut Ui, look: &Look, o: &Object) {
         let Some(d) = o.mesh() else { return };
-        let ev = self.ev.get(o.id, d);
+        let ev = self.ev.get(self.session.scene(), o.id, d);
         let (from, now) = (d.mesh.clone(), ev.mesh.clone());
         let topo = self.session.topology(&from);
         w::section(ui, look, &tr("Mesh"), |ui| {
@@ -453,7 +454,12 @@ impl App {
             ui.spacing_mut().item_spacing.y = 0.0;
             for (id, name) in MODIFIERS {
                 if w::menu_row(ui, look, "", &tr(name), "").clicked() {
-                    self.run("modifier.add", &json!({"type": id}));
+                    let mut p = json!({"type": id});
+                    if id == "boolean" {
+                        // What it cuts with would hide the cut.
+                        p["hide"] = json!(true);
+                    }
+                    self.run("modifier.add", &p);
                     ui.close();
                 }
             }
@@ -468,7 +474,7 @@ impl App {
         }
         let failed: Vec<(usize, String)> = self
             .ev
-            .get(o.id, d)
+            .get(self.session.scene(), o.id, d)
             .failed
             .iter()
             .map(|(i, e)| (*i, e.to_string()))
@@ -753,6 +759,47 @@ impl App {
                 );
             }
             Modifier::Triangulate => {}
+            Modifier::Boolean {
+                operation,
+                with,
+                slot,
+            } => {
+                let kinds = [
+                    BooleanKind::Difference,
+                    BooleanKind::Union,
+                    BooleanKind::Intersection,
+                ];
+                let names = [tr("Subtract"), tr("Unite"), tr("Intersect")];
+                let on = kinds.iter().position(|k| k == operation).unwrap_or(0);
+                if let Some(k) = w::row(ui, look, &tr("Operation"), |ui| {
+                    w::pick(ui, look, "boolean", &names, on)
+                }) {
+                    self.run(SET, &json!({"index": i, "operation": kinds.get(k)}));
+                }
+                let scene = self.session.scene();
+                let own = self.session.active().map(|o| o.id).unwrap_or_default();
+                let fit =
+                    |o: &&Object| o.mesh().is_some() && o.id != own && !scene.needs(o.id, own);
+                let (mut ids, mut names) = (vec![None], vec![tr("Choose an object")]);
+                for o in scene.objects.iter().filter(fit) {
+                    ids.push(Some(o.id));
+                    names.push(o.name.clone());
+                }
+                let on = ids.iter().position(|o| o == with).unwrap_or(0);
+                if let Some(k) = w::row(ui, look, &tr("Object"), |ui| {
+                    w::pick(ui, look, "boolean with", &names, on)
+                }) {
+                    self.run(SET, &json!({"index": i, "with": ids.get(k)}));
+                }
+                count(
+                    self,
+                    ui,
+                    &tr("Material of the cut"),
+                    "slot",
+                    u32::from(*slot),
+                    &Number::new(0.0..=255.0, 0.05, 0),
+                );
+            }
         }
     }
 

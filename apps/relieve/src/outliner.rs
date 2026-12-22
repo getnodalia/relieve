@@ -289,8 +289,9 @@ impl App {
     pub fn object_menu(&mut self, ui: &mut Ui, look: &Look) {
         ui.spacing_mut().item_spacing.y = 0.0;
         ui.set_min_width(230.0);
-        let groups: [&[&str]; 4] = [
+        let groups: [&[&'static str]; 5] = [
             &["object.duplicate", "object.join", "object.hide"],
+            &["ui.unite", "ui.subtract", "ui.intersect"],
             &["object.shade", "ui.shadeFlat", "transform.origin"],
             &["object.parent", "camera.active"],
             &["object.delete"],

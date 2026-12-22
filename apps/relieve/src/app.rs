@@ -287,11 +287,7 @@ impl App {
             return !self.at_home || id.starts_with("ui.");
         }
         self.session
-            .can(if id == "ui.shadeFlat" {
-                "object.shade"
-            } else {
-                id
-            })
+            .can(menu::SAID.iter().find(|s| s.0 == id).map_or(id, |s| s.1))
             .is_ok()
     }
 
@@ -328,6 +324,9 @@ impl App {
             "ui.preferences" => self.dialog = Some(Dialog::Preferences),
             "ui.shortcuts" => self.dialog = Some(Dialog::Shortcuts),
             "ui.about" => self.dialog = Some(Dialog::About),
+            "ui.unite" => self.run("object.boolean", &json!({ "operation": "union" })),
+            "ui.subtract" => self.run("object.boolean", &json!({ "operation": "difference" })),
+            "ui.intersect" => self.run("object.boolean", &json!({ "operation": "intersection" })),
             "ui.shadeFlat" => self.run("object.shade", &json!({ "smooth": false })),
             id => self.run(id, &Value::Null),
         }
@@ -1173,6 +1172,9 @@ impl App {
             for (id, icon) in [
                 ("object.duplicate", "copy"),
                 ("object.join", "join"),
+                ("ui.unite", "union"),
+                ("ui.subtract", "subtract"),
+                ("ui.intersect", "intersect"),
                 ("object.delete", "delete"),
             ] {
                 let live = self.can(id);
@@ -1233,7 +1235,7 @@ impl App {
         let mut faces = 0;
         for o in scene.objects.iter().filter(|o| scene.is_shown(o.id)) {
             if let ObjectKind::Mesh(d) = &o.kind {
-                faces += self.ev.get(o.id, d).mesh.face_count();
+                faces += self.ev.get(scene, o.id, d).mesh.face_count();
             }
         }
         trf(
