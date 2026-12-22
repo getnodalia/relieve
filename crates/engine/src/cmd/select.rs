@@ -7,7 +7,7 @@ use crate::session::Mode;
 use crate::{Done, EngineError, Session};
 use relieve_mesh::{edge_key, edge_loop, edge_ring, grow, linked, shrink, EdgeKey};
 use relieve_mesh::{Mesh, SelectMode, Selection, Topology};
-use relieve_scene::ObjectId;
+use relieve_scene::{ObjectId, ObjectKind};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -186,6 +186,22 @@ fn all(s: &mut Session, want: impl Fn(bool) -> bool) -> Done {
         if let Some(i) = ids.iter().position(|i| old.last() == Some(i)) {
             let id = ids.remove(i);
             ids.push(id);
+        }
+        // An empty has nothing to work on: with a whole import selected, a mesh leads.
+        let is = |id: &ObjectId, want: fn(&ObjectKind) -> bool| {
+            s.scene().object(*id).is_some_and(|o| want(&o.kind))
+        };
+        if ids
+            .last()
+            .is_some_and(|i| is(i, |k| matches!(k, ObjectKind::Empty)))
+        {
+            if let Some(i) = ids
+                .iter()
+                .rposition(|i| is(i, |k| matches!(k, ObjectKind::Mesh(_))))
+            {
+                let id = ids.remove(i);
+                ids.push(id);
+            }
         }
         s.set_selected(ids);
         return Ok(state(s));

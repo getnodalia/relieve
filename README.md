@@ -11,8 +11,9 @@ It is in early development: there is no release yet.
   bevel, loop cut, subdivide, fill, bridge, merge, dissolve, move, rotate and scale with axis locks
   and typed amounts.
 - **Modifiers** that leave the mesh as it was: subdivision, mirror, array, solidify, bevel,
-  displace, deform, smooth, weld and triangulate.
-- **Materials and light.** Physically based materials with picture textures, unwrapping by charts,
+  displace, deform, smooth, weld, triangulate and boolean.
+- **Solids** joined, cut and crossed with each other, at once or as a modifier.
+- **Materials and light.** Physically based materials with picture textures, unwrapping by seams or charts,
   box, plane or sphere, lights, cameras and a sky.
 - **Views.** A GPU view (solid, material preview) and a path tracer on the CPU for the rendered view
   and for stills in PNG or EXR.
@@ -22,7 +23,7 @@ It is in early development: there is no release yet.
 
 ## Not yet
 
-Booleans, sculpting, rigging and animation, node editors, simulations, USD and FBX. See
+Sculpting, rigging and animation, node editors, simulations, USD and FBX. See
 [`ROADMAP.md`](ROADMAP.md) and the [parity matrix](docs/parity.md).
 
 ## Running it

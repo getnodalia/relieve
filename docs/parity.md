@@ -1,6 +1,6 @@
 # Parity matrix
 
-Matrix revision: 1 · Reviewed: 2026-12-22 · App version at review: 0.1.0-dev
+Matrix revision: 2 · Reviewed: 2026-12-22 · App version at review: 0.1.0-dev
 Method version: 1 · Targets: Blender (its user manual); no file or screen of it was compared
 Platforms verified: Linux (software rendering, no physical GPU)
 
@@ -20,24 +20,26 @@ programs, 4 an independent reference. No percentages are claimed at this revisio
 | Extrude, inset, loop cut, merge, dissolve, bridge, fill | functional | `mesh.*` | 1 | |
 | Bevel | functional | `mesh.bevel` | 1 | edges only, not vertices |
 | Subdivision (Catmull-Clark) | functional | `mesh.subdivide`, modifier | 1 | no creases |
-| Modifiers | functional | `modifier.*` | 1 | no booleans |
-| Unwrap | experimental | `uv.unwrap` | 1 | no seams, no UV editor |
+| Modifiers | functional | `modifier.*` | 1 | eleven kinds |
+| Booleans (join, cut, cross) | functional | `object.boolean`, modifier | 4 | closed solids that do not pass through themselves; 411 results had the volume another engine (Manifold) gives |
+| Unwrap, seams | functional | `uv.*` | 3 | maps are seen, not edited by hand; 321 downloaded models were unwrapped, lengths off by 15% in the median |
 | Materials with textures | functional | `material.*` | 1 | no nodes, clear coat or volumes |
 | Lights, cameras, sky | functional | `light.*`, `camera.*`, `world.set` | 1 | no environment pictures |
 | GPU view | functional | the window | 1 | not tried on a physical GPU |
 | Path traced stills, PNG and EXR | functional | `render.image`, `relieve-cli render` | 1 | CPU only, no denoising |
 | `.relieve` files, recovery | functional | `file.*` | 2 | |
-| glTF and GLB | experimental | `file.import`, `file.export` | 2 | not opened in another program yet |
-| OBJ, STL, PLY | experimental | `file.import`, `file.export` | 2 | not opened in another program yet |
-| Booleans, sculpting, animation, nodes, simulation, USD, FBX | planned | | 0 | |
+| glTF and GLB | functional | `file.import`, `file.export` | 4 | 82 downloaded files kept triangles, areas, pictures and texture maps; 1288 written files had no error in the glTF validator |
+| OBJ, STL, PLY | functional | `file.import`, `file.export` | 4 | 1206 downloaded files compared with trimesh and plyfile on the way in and out |
+| Sculpting, animation, nodes, simulation, USD, FBX | planned | | 0 | |
 
 ## B. Whole jobs
 
 | Job | State |
 |---|---|
 | Model from a primitive, give it materials and render a still | tried in the window on our own scenes |
-| Import a model from another program, edit and export it | not tried with other programs' files |
+| Import a model from another program, edit and export it | import and export tried with 1289 downloaded models, editing them only by script |
 
 ## Revision history
 
+- 2026-12-22, revision 2: booleans, seams, and real files compared with other programs.
 - 2026-12-22, revision 1: first matrix.

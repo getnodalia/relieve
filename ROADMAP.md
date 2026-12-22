@@ -8,8 +8,7 @@ left before a first release is checking it on real files from other programs and
 
 ## Next
 
-- Boolean operations.
-- Unwrapping with seams (conformal maps) and a UV editor.
+- A UV editor, to move and join charts by hand.
 - Clear coat, sheen and volumes in materials; denoising in renders.
 - Units and measuring.
 - Installable packages for Linux, macOS and Windows, updates and a web page.

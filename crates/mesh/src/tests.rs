@@ -398,13 +398,17 @@ fn a_tube_unrolls_exactly_along_its_seams() {
 
 #[test]
 fn what_will_not_lie_flat_is_cut_open() {
-    // A tube without its lengthwise seam, a closed box, a ring and a ball.
+    // A tube without its lengthwise seam, a closed box, a ring, balls and a cone on its base.
+    let mut hat = cone(1.0, 0.0, 2.0, 24);
+    let base = sharp_edges(&hat, 1.0);
+    hat.mark_seams(base, true);
     let mut tube = cylinder(1.0, 3.0, 24);
     let caps = sharp_edges(&tube, 1.0);
     tube.mark_seams(caps, true);
     let shapes = [
         (tube, 3, 1e-4),
         (cube(2.0), 1, 1e-4),
+        (hat, 2, 1e-4),
         (torus(1.0, 0.25, 24, 12), 1, 0.35),
         (uv_sphere(1.0, 24, 12), 1, 0.8),
         (ico_sphere(1.0, 3), 1, 0.8),

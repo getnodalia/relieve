@@ -263,6 +263,17 @@ fn solids_combine_and_keep_their_materials() {
 }
 
 #[test]
+fn with_everything_selected_a_mesh_leads() {
+    let mut s = new();
+    run(&mut s, "object.add", json!({}));
+    run(&mut s, "empty.add", json!({}));
+    assert!(s.active().unwrap().mesh().is_none());
+    run(&mut s, "select.all", json!({}));
+    assert!(s.active().unwrap().mesh().is_some());
+    run(&mut s, "uv.unwrap", json!({}));
+}
+
+#[test]
 fn seams_decide_where_the_map_comes_apart() {
     let mut s = new();
     run(

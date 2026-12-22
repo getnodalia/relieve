@@ -14,6 +14,7 @@ use glam::{DVec2, DVec3, Vec2};
 use rayon::prelude::*;
 use std::cmp::Reverse;
 use std::collections::{BTreeSet, BinaryHeap, HashMap};
+use std::f64::consts::TAU;
 
 /// How an unwrap went.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -46,38 +47,55 @@ pub fn unwrap_seams(mesh: &mut Mesh, rounds: u32, margin: f32) -> Result<Flat, M
                 && topo.face_from(b, a).is_some()
         })
         .collect();
-    let pieces = pieces(mesh, &topo, &joined);
-    let first = Sheet::new(mesh, &topo, &joined);
-    let cut: Vec<Vec<usize>> = pieces
-        .par_iter()
-        .map(|faces| open(mesh, &topo, &joined, &first, faces))
-        .collect();
-    let cuts = cut.iter().map(Vec::len).sum();
-    for e in cut.into_iter().flatten() {
-        joined[e] = false;
-    }
-    let sheet = if cuts > 0 {
-        Sheet::new(mesh, &topo, &joined)
-    } else {
-        first
-    };
-    let done: Vec<(Vec<DVec2>, f64, f64)> = pieces
-        .par_iter()
-        .map(|faces| flatten(mesh, &sheet, faces, rounds.min(100)))
-        .collect();
-
+    let before = joined.clone();
     let mut uvs = vec![Vec2::ZERO; mesh.corner_count()];
-    let mut charts = Vec::with_capacity(pieces.len());
+    let mut charts = Vec::new();
     let (mut off, mut area) = (0.0, 0.0);
-    for (faces, (points, bad, size)) in pieces.into_iter().zip(done) {
-        let corners: Vec<usize> = faces.iter().flat_map(|f| mesh.range(*f)).collect();
-        for (c, p) in corners.iter().zip(points) {
-            uvs[*c] = p.as_vec2();
+    let mut todo = pieces(mesh, &topo, &joined, None);
+    for round in 0..=SPLITS {
+        let sheet = Sheet::new(mesh, &topo, &joined);
+        let cut: Vec<Vec<usize>> = todo
+            .par_iter()
+            .map(|faces| open(mesh, &topo, &joined, &sheet, faces))
+            .collect();
+        for e in cut.iter().flatten() {
+            joined[*e] = false;
         }
-        off += bad;
-        area += size;
-        charts.push(Chart::upright(corners, &mut uvs));
+        let sheet = Sheet::new(mesh, &topo, &joined);
+        let done: Vec<(Vec<DVec2>, f64, f64)> = todo
+            .par_iter()
+            .map(|faces| flatten(mesh, &sheet, faces, rounds.min(100)))
+            .collect();
+        let mut again = Vec::new();
+        for ((faces, cut), (points, bad, size)) in todo.into_iter().zip(cut).zip(done) {
+            if rounds > 0 && round < SPLITS && bad > size * TOO_FAR && faces.len() > 1 {
+                for e in cut {
+                    joined[e] = true;
+                }
+                again.push(faces);
+                continue;
+            }
+            let corners: Vec<usize> = faces.iter().flat_map(|f| mesh.range(*f)).collect();
+            for (c, p) in corners.iter().zip(points) {
+                uvs[*c] = p.as_vec2();
+            }
+            off += bad;
+            area += size;
+            charts.push(Chart::upright(corners, &mut uvs));
+        }
+        if again.is_empty() {
+            break;
+        }
+        let parted: Vec<Vec<usize>> = again
+            .par_iter()
+            .map(|faces| halves(mesh, &topo, &joined, faces))
+            .collect();
+        for e in parted.into_iter().flatten() {
+            joined[e] = false;
+        }
+        todo = pieces(mesh, &topo, &joined, Some(&again));
     }
+    let cuts = before.iter().zip(&joined).filter(|(a, b)| a != b).count();
     pack(&mut uvs, &charts, margin);
     if uvs.iter().any(|u| !u.is_finite()) {
         return Err(MeshError::Parameter("the mesh is too big to lay flat"));
@@ -90,9 +108,76 @@ pub fn unwrap_seams(mesh: &mut Mesh, rounds: u32, margin: f32) -> Result<Flat, M
     })
 }
 
-/// The faces in pieces that hang together over joined edges.
-fn pieces(mesh: &Mesh, topo: &Topology, joined: &[bool]) -> Vec<Vec<usize>> {
-    let mut seen = vec![false; mesh.face_count()];
+/// A chart where lengths are off by more than this, on average, is parted in two.
+const TOO_FAR: f64 = 0.6;
+/// How often a chart may be parted.
+const SPLITS: u32 = 8;
+
+/// The edges to cut so that a piece becomes two that each face more one way.
+fn halves(mesh: &Mesh, topo: &Topology, joined: &[bool], faces: &[usize]) -> Vec<usize> {
+    let normal = |f: usize| mesh.face_normal(f).as_dvec3();
+    let least = |to: DVec3| {
+        let turn = |f: &usize| normal(*f).dot(to);
+        let far = faces.iter().min_by(|a, b| turn(a).total_cmp(&turn(b)));
+        far.copied().unwrap_or(faces[0])
+    };
+    let mean: DVec3 = faces
+        .iter()
+        .map(|f| mesh.face_area_vector(*f).as_dvec3())
+        .sum();
+    let one = least(mean.normalize_or(DVec3::Z));
+    let mut two = least(normal(one));
+    if one == two {
+        two = faces.iter().copied().rfind(|f| *f != one).unwrap_or(one);
+    }
+    let mut ways = [normal(one), normal(two)];
+    let mut side: HashMap<usize, usize> = HashMap::new();
+    for _ in 0..4 {
+        side.clear();
+        let mut heap = BinaryHeap::from([Reverse((Far(0.0), one, 0)), Reverse((Far(0.0), two, 1))]);
+        while let Some(Reverse((Far(d), f, s))) = heap.pop() {
+            if side.contains_key(&f) {
+                continue;
+            }
+            side.insert(f, s);
+            let c = mesh.face_centre(f).as_dvec3();
+            for (_, g) in across(mesh, topo, joined, f) {
+                if !side.contains_key(&g) {
+                    let far = c.distance(mesh.face_centre(g).as_dvec3());
+                    let off = 1.02 - normal(g).dot(ways[s]);
+                    heap.push(Reverse((Far(d + far * off), g, s)));
+                }
+            }
+        }
+        let mut sums = [DVec3::ZERO; 2];
+        for (f, s) in &side {
+            sums[*s] += mesh.face_area_vector(*f).as_dvec3();
+        }
+        let next = [0, 1].map(|s| sums[s].normalize_or(ways[s]));
+        if next[0].dot(ways[0]).min(next[1].dot(ways[1])) > 0.9999 {
+            break;
+        }
+        ways = next;
+    }
+    let mut out: BTreeSet<usize> = BTreeSet::new();
+    for f in faces {
+        let other = |(_, g): &(usize, usize)| side.get(g) != side.get(f);
+        out.extend(across(mesh, topo, joined, *f).filter(other).map(|a| a.0));
+    }
+    out.into_iter().collect()
+}
+
+/// The faces in pieces that hang together over joined edges: all, or those in a few lists.
+fn pieces(
+    mesh: &Mesh,
+    topo: &Topology,
+    joined: &[bool],
+    only: Option<&[Vec<usize>]>,
+) -> Vec<Vec<usize>> {
+    let mut seen = vec![only.is_some(); mesh.face_count()];
+    for f in only.into_iter().flatten().flatten() {
+        seen[*f] = false;
+    }
     let mut out = Vec::new();
     for s in 0..seen.len() {
         if std::mem::replace(&mut seen[s], true) {
@@ -208,10 +293,22 @@ fn open(
         }
     }
     let shape = points.len() as i64 - (sides.len() as i64 + lone) + faces.len() as i64;
-    if shape == 1 {
+    let at = |p: u32| mesh.positions()[mesh.corners()[p as usize] as usize].as_dvec3();
+    // How much of a full turn is missing around each point.
+    let mut turn: HashMap<u32, f64> = HashMap::new();
+    for f in faces {
+        let ring: Vec<u32> = mesh.range(*f).map(|c| sheet.point[c]).collect();
+        let n = ring.len();
+        for i in 0..n {
+            let (a, b) = (at(ring[(i + 1) % n]), at(ring[(i + n - 1) % n]));
+            *turn.entry(ring[i]).or_default() += (a - at(ring[i])).angle_between(b - at(ring[i]));
+        }
+    }
+    let bent = |p: &u32| (turn.get(p).copied().unwrap_or_default() - TAU).abs();
+    // A disc lies flat as it is, unless it has the point of a cone inside.
+    if shape == 1 && !points.iter().any(|p| !rim.contains(p) && bent(p) > 2.0) {
         return Vec::new();
     }
-    let at = |p: u32| mesh.positions()[mesh.corners()[p as usize] as usize].as_dvec3();
     // Walk out over the faces from the first. The edges the walk never crosses hold the rest of
     // the surface together, and the surface cut along all of them lies flat.
     let mut near: HashMap<usize, f64> = HashMap::new();
@@ -237,21 +334,7 @@ fn open(
         .copied()
         .filter(|e| !crossed.contains(e))
         .collect();
-    // How much of a full turn is missing around each point. A corner has to be on the rim.
-    let mut turn: HashMap<u32, f64> = HashMap::new();
-    for f in faces {
-        let ring: Vec<u32> = mesh.range(*f).map(|c| sheet.point[c]).collect();
-        let n = ring.len();
-        for i in 0..n {
-            let (a, b) = (at(ring[(i + 1) % n]), at(ring[(i + n - 1) % n]));
-            *turn.entry(ring[i]).or_default() += (a - at(ring[i])).angle_between(b - at(ring[i]));
-        }
-    }
-    let corner = |p: &u32| {
-        let t = turn.get(p).copied().unwrap_or_default();
-        (t - std::f64::consts::TAU).abs() > 0.8
-    };
-    // Other dead ends open nothing.
+    // Dead ends open nothing, except at a corner: that has to be on the rim.
     let mut on: HashMap<u32, Vec<usize>> = HashMap::new();
     for e in &left {
         let (p, q, _) = sides[e];
@@ -260,7 +343,7 @@ fn open(
     }
     let mut ends: Vec<u32> = on.keys().copied().collect();
     while let Some(p) = ends.pop() {
-        if rim.contains(&p) || corner(&p) {
+        if rim.contains(&p) || bent(&p) > 0.8 {
             continue;
         }
         let mut own = on
@@ -476,7 +559,11 @@ fn flatten(mesh: &Mesh, sheet: &Sheet, faces: &[usize], rounds: u32) -> (Vec<DVe
     }
 
     let turned = |x: &[DVec2]| tris.iter().filter(|t| spread(t, x) <= 0.0).count();
-    let over = turned(&x);
+    // A map without folds stays so. One that has some may trade them for better sizes.
+    let over = match turned(&x) {
+        0 => 0,
+        n => n.max(tris.len() / 50),
+    };
     let mut b = vec![DVec2::ZERO; n];
     let mut last = f64::MAX;
     let joint = (rounds > 0).then(|| Factor::new(&m, by, MOST)).flatten();
