@@ -5,7 +5,7 @@ use super::{edit, pick, Command, Needs};
 use crate::params::Params;
 use crate::session::Mode;
 use crate::{Done, EngineError, Session};
-use relieve_mesh::{edge_key, edge_loop, edge_ring, grow, linked, shrink, EdgeKey};
+use relieve_mesh::{edge_key, edge_loop, edge_ring, grow, linked, shrink, whole_pieces, EdgeKey};
 use relieve_mesh::{Mesh, SelectMode, Selection, Topology};
 use relieve_scene::{ObjectId, ObjectKind};
 use serde_json::{json, Value};
@@ -90,6 +90,15 @@ pub(super) const LIST: &[Command] = &[
         Needs::Parts,
         "",
         |s, _| reshape(s, linked),
+    ),
+    pick(
+        "select.mapPiece",
+        "Piece of the texture map",
+        "",
+        Needs::EditMode,
+        "face: takes the piece this face is in, instead of growing what is selected; add: keeps \
+         what was selected (false); toggle: lets go of it if it was selected (false)",
+        map_piece,
     ),
     pick(
         "select.border",
@@ -354,6 +363,37 @@ fn parts(s: &mut Session, p: Params<'_>) -> Done {
     };
     s.set_parts(new);
     Ok(state(s))
+}
+
+fn map_piece(s: &mut Session, p: Params<'_>) -> Done {
+    let (mesh, topo) = edited(s)?;
+    let old = s.parts();
+    let faces = if p.get("face").is_some() {
+        let f = p.count("face", 0, 0, u32::MAX)?;
+        let one = BTreeSet::from([f]);
+        within(&one, mesh.face_count(), "face")?;
+        let (add, toggle) = (p.flag("add", false)?, p.flag("toggle", false)?);
+        merge(&old.faces, &whole_pieces(&mesh, &one), add, toggle)
+    } else {
+        whole_pieces(&mesh, &touched(&mesh, old))
+    };
+    let mode = old.mode;
+    let new = Selection::from_faces(&mesh, SelectMode::Face, faces);
+    s.set_parts(new.in_mode(&mesh, &topo, mode));
+    Ok(state(s))
+}
+
+/// The faces that touch what is selected.
+fn touched(mesh: &Mesh, parts: &Selection) -> BTreeSet<u32> {
+    if parts.mode == SelectMode::Face {
+        return parts.faces.clone();
+    }
+    (0..mesh.face_count() as u32)
+        .filter(|f| {
+            let ring = mesh.face(*f as usize);
+            ring.iter().any(|v| parts.verts.contains(v))
+        })
+        .collect()
 }
 
 fn edge_loop_of(s: &mut Session, p: Params<'_>) -> Done {

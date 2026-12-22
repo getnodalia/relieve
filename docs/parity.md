@@ -1,6 +1,6 @@
 # Parity matrix
 
-Matrix revision: 2 · Reviewed: 2026-12-22 · App version at review: 0.1.0-dev
+Matrix revision: 3 · Reviewed: 2026-12-22 · App version at review: 0.1.0-dev
 Method version: 1 · Targets: Blender (its user manual); no file or screen of it was compared
 Platforms verified: Linux (software rendering, no physical GPU)
 
@@ -22,7 +22,7 @@ programs, 4 an independent reference. No percentages are claimed at this revisio
 | Subdivision (Catmull-Clark) | functional | `mesh.subdivide`, modifier | 1 | no creases |
 | Modifiers | functional | `modifier.*` | 1 | eleven kinds |
 | Booleans (join, cut, cross) | functional | `object.boolean`, modifier | 4 | closed solids that do not pass through themselves; 411 results had the volume another engine (Manifold) gives |
-| Unwrap, seams | functional | `uv.*` | 3 | maps are seen, not edited by hand; 321 downloaded models were unwrapped, lengths off by 15% in the median |
+| Unwrap, seams | functional | `uv.*` | 3 | pieces are moved, turned, scaled, joined and packed by hand or by command, but nothing is pinned or relaxed; 321 downloaded models were unwrapped, lengths off by 15% in the median |
 | Materials with textures | functional | `material.*` | 1 | no nodes, clear coat or volumes |
 | Lights, cameras, sky | functional | `light.*`, `camera.*`, `world.set` | 1 | no environment pictures |
 | GPU view | functional | the window | 1 | not tried on a physical GPU |
@@ -41,5 +41,6 @@ programs, 4 an independent reference. No percentages are claimed at this revisio
 
 ## Revision history
 
+- 2026-12-22, revision 3: the texture map is edited by hand.
 - 2026-12-22, revision 2: booleans, seams, and real files compared with other programs.
 - 2026-12-22, revision 1: first matrix.

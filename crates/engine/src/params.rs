@@ -2,7 +2,7 @@
 //! Reading the parameters of a command, which come from anywhere.
 
 use crate::EngineError;
-use glam::Vec3;
+use glam::{Vec2, Vec3};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use serde_json::Value;
@@ -94,8 +94,7 @@ impl<'a> Params<'a> {
         }
     }
 
-    /// Three finite numbers, if there are.
-    pub fn vec3(&self, name: &str) -> Got<Option<Vec3>> {
+    fn numbers<const N: usize>(&self, name: &str, says: &str) -> Got<Option<[f32; N]>> {
         let Some(v) = self.get(name) else {
             return Ok(None);
         };
@@ -104,10 +103,22 @@ impl<'a> Params<'a> {
                 .map(|n| n.as_f64().map(|n| n as f32).filter(|n| n.is_finite()))
                 .collect()
         });
-        match list.as_deref() {
-            Some([x, y, z]) => Ok(Some(Vec3::new(*x, *y, *z))),
-            _ => wrong(name, "three numbers, as [x, y, z]", v),
+        match list.and_then(|l| <[f32; N]>::try_from(l).ok()) {
+            Some(n) => Ok(Some(n)),
+            None => wrong(name, says, v),
         }
+    }
+
+    /// Two finite numbers, if there are.
+    pub fn vec2(&self, name: &str) -> Got<Option<Vec2>> {
+        let n = self.numbers::<2>(name, "two numbers, as [u, v]")?;
+        Ok(n.map(Vec2::from))
+    }
+
+    /// Three finite numbers, if there are.
+    pub fn vec3(&self, name: &str) -> Got<Option<Vec3>> {
+        let n = self.numbers::<3>(name, "three numbers, as [x, y, z]")?;
+        Ok(n.map(Vec3::from))
     }
 
     /// A list of whole numbers, which must be there.

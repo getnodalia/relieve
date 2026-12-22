@@ -15,6 +15,8 @@ pub enum Kind {
     Count(u32, u32),
     /// Metres, or factors, along X, Y and Z.
     Three(Number),
+    /// Across and up in a texture map.
+    Two(Number),
     Flag,
 }
 
@@ -37,7 +39,7 @@ fn f(param: &'static str, label: &'static str, kind: Kind, or: Value) -> Field {
 
 /// What can be changed of it.
 pub fn fields(last: &Last) -> Vec<Field> {
-    use Kind::{Count, Flag, Three};
+    use Kind::{Count, Flag, Three, Two};
     let len = || Kind::Number(Number::length());
     let size = || Kind::Number(Number::new(1e-4..=1e6, 0.01, 3).unit(" m"));
     let turn = || Kind::Number(Number::degrees());
@@ -118,6 +120,29 @@ pub fn fields(last: &Last) -> Vec<Field> {
             ),
             f("times", "Times", Count(1, 100), json!(1)),
         ],
+        "uv.move" => vec![f(
+            "by",
+            "Distance",
+            Two(Number::new(-1e4..=1e4, 0.002, 3)),
+            json!([0, 0]),
+        )],
+        "uv.rotate" => vec![f("angle", "Angle", turn(), json!(0))],
+        "uv.scale" => vec![f(
+            "by",
+            "Factor",
+            Two(Number::new(-1e4..=1e4, 0.01, 3)),
+            json!([1, 1]),
+        )],
+        "uv.pack" => vec![
+            f(
+                "margin",
+                "Margin",
+                Kind::Number(Number::new(0.0..=0.2, 0.001, 3)),
+                json!(0.01),
+            ),
+            f("turn", "Turn to fit", Flag, json!(true)),
+            f("even", "Even detail", Flag, json!(true)),
+        ],
         "uv.unwrap" => {
             // Left to itself it says how it went when it went by the seams.
             let how = match p["method"].as_str() {
@@ -157,6 +182,31 @@ pub fn fields(last: &Last) -> Vec<Field> {
     }
 }
 
+fn axes<const N: usize>(
+    ui: &mut Ui,
+    look: &Look,
+    f: &Field,
+    now: &Value,
+    n: &Number,
+    names: [&'static str; N],
+) -> Option<Value> {
+    let mut v: Vec<f64> = (0..N)
+        .map(|i| match now {
+            Value::Array(a) => a.get(i).and_then(Value::as_f64).unwrap_or(0.0),
+            v => v.as_f64().unwrap_or(0.0),
+        })
+        .collect();
+    let inks = theme::axes(theme::mode(ui.ctx()).is_dark());
+    let mut hit = false;
+    for (i, ((name, ink), v)) in names.into_iter().zip(inks).zip(&mut v).enumerate() {
+        let says = if i == 0 { tr(f.label) } else { String::new() };
+        hit |= w::row(ui, look, &says, |ui| {
+            w::number(ui, look, v, &n.clone().mark(name, ink))
+        });
+    }
+    hit.then(|| json!(v))
+}
+
 /// The fields. True if one changed, with the new value in `params`.
 pub fn show(ui: &mut Ui, look: &Look, fields: &[Field], params: &mut Value) -> bool {
     if !params.is_object() {
@@ -183,22 +233,8 @@ pub fn show(ui: &mut Ui, look: &Look, fields: &[Field], params: &mut Value) -> b
                 let mut v = now.as_bool().unwrap_or(false);
                 w::switch(ui, look, &tr(f.label), &mut v).then(|| json!(v))
             }),
-            Kind::Three(n) => {
-                let get = |i: usize| match &now {
-                    Value::Array(a) => a.get(i).and_then(Value::as_f64).unwrap_or(0.0),
-                    v => v.as_f64().unwrap_or(0.0),
-                };
-                let mut v = [get(0), get(1), get(2)];
-                let axes = theme::axes(theme::mode(ui.ctx()).is_dark());
-                let mut hit = false;
-                for (i, (name, c)) in ["X", "Y", "Z"].into_iter().zip(axes).enumerate() {
-                    let says = if i == 0 { tr(f.label) } else { String::new() };
-                    hit |= w::row(ui, look, &says, |ui| {
-                        w::number(ui, look, &mut v[i], &n.clone().mark(name, c))
-                    });
-                }
-                hit.then(|| json!(v))
-            }
+            Kind::Three(n) => axes(ui, look, f, &now, n, ["X", "Y", "Z"]),
+            Kind::Two(n) => axes(ui, look, f, &now, n, ["U", "V"]),
         };
         if let Some(v) = new {
             params[f.param] = v;

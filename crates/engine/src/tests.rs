@@ -578,3 +578,33 @@ fn random_work_stays_sound_and_can_be_undone() {
     }
     assert!(total > 100, "only {total} changes were made");
 }
+
+#[test]
+fn a_piece_of_the_map_is_taken_moved_and_packed() {
+    let mut s = new();
+    run(&mut s, "object.add", json!({}));
+    run(&mut s, "uv.unwrap", json!({ "method": "charts" }));
+    run(&mut s, "mode.toggle", json!({}));
+    run(&mut s, "select.none", json!({}));
+    let map = |s: &Session| s.editing().unwrap().1.mesh.uvs().to_vec();
+    assert!(s.execute("uv.move", &json!({ "by": [1, 0] })).is_err());
+    run(&mut s, "select.faceMode", json!({}));
+    run(&mut s, "select.mapPiece", json!({ "face": 3 }));
+    assert_eq!(s.parts().faces.len(), 1);
+    let before = map(&s);
+    run(&mut s, "uv.move", json!({ "by": [1.0, 0.5] }));
+    let after = map(&s);
+    let moved = before.iter().zip(&after).filter(|(a, b)| a != b).count();
+    assert_eq!(moved, 4);
+    run(&mut s, "uv.rotate", json!({ "angle": 360 }));
+    run(&mut s, "uv.scale", json!({ "by": [2, 2] }));
+    run(&mut s, "uv.pack", json!({}));
+    assert!(map(&s)
+        .iter()
+        .all(|u| u.max_element() < 1.0001 && u.min_element() > -0.0001));
+    assert!(s
+        .execute("select.mapPiece", &json!({ "face": 99 }))
+        .is_err());
+    assert!(s.execute("uv.move", &json!({ "by": [1] })).is_err());
+    run(&mut s, "edit.undo", json!({}));
+}

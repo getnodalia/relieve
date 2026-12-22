@@ -117,6 +117,32 @@ fn list(v: Vec3) -> Value {
     json!([neat(v.x), neat(v.y), neat(v.z)])
 }
 
+/// Adds keys to a number. True if they were for one.
+pub fn type_number(typed: &mut String, text: &str) -> bool {
+    let mut any = false;
+    for c in text.chars() {
+        let c = if c == ',' { '.' } else { c };
+        let ok = match c {
+            '0'..='9' => typed.len() < 12,
+            '.' => !typed.contains('.') && typed.len() < 12,
+            '-' => {
+                match typed.strip_prefix('-') {
+                    Some(rest) => *typed = rest.to_owned(),
+                    None => typed.insert(0, '-'),
+                }
+                any = true;
+                false
+            }
+            _ => false,
+        };
+        if ok {
+            typed.push(c);
+            any = true;
+        }
+    }
+    any
+}
+
 impl Gesture {
     pub fn new(id: &'static str, kind: Kind, at: Vec2, pivot: Vec3) -> Gesture {
         Gesture {
@@ -185,28 +211,7 @@ impl Gesture {
 
     /// A key for a number. True if it was one.
     pub fn type_in(&mut self, text: &str) -> bool {
-        let mut any = false;
-        for c in text.chars() {
-            let c = if c == ',' { '.' } else { c };
-            let ok = match c {
-                '0'..='9' => self.typed.len() < 12,
-                '.' => !self.typed.contains('.') && self.typed.len() < 12,
-                '-' => {
-                    match self.typed.strip_prefix('-') {
-                        Some(rest) => self.typed = rest.to_owned(),
-                        None => self.typed.insert(0, '-'),
-                    }
-                    any = true;
-                    false
-                }
-                _ => false,
-            };
-            if ok {
-                self.typed.push(c);
-                any = true;
-            }
-        }
-        any
+        type_number(&mut self.typed, text)
     }
 
     fn number(&self) -> Option<f32> {

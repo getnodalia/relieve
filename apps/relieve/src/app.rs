@@ -6,6 +6,7 @@ use crate::control::Control;
 use crate::dialogs::{Dialog, Render};
 use crate::gesture::Gesture;
 use crate::i18n::{self, said, tr, trf};
+use crate::map::MapView;
 use crate::menu;
 use crate::outliner::Renaming;
 use crate::picker::{self, Ask};
@@ -54,7 +55,9 @@ const TOOLS: [(Tool, &str, &str); 4] = [
 ];
 
 /// How the window is arranged for a kind of work.
-const WORK: [&str; 3] = ["Modelling", "Materials", "Rendering"];
+const WORK: [&str; 4] = ["Modelling", "Textures", "Materials", "Rendering"];
+/// The one with the texture map open.
+const MAPS: usize = 1;
 
 /// What goes on once the scene that is open can go.
 #[derive(Clone, Debug, PartialEq)]
@@ -77,6 +80,7 @@ pub struct App {
     pub session: Session,
     pub ev: relieve_scene::Evaluator,
     pub view: ViewState,
+    pub map: MapView,
     pub settings: Settings,
     pub folder: Option<PathBuf>,
     pub tool: Tool,
@@ -101,6 +105,8 @@ pub struct App {
     pub after: Option<After>,
     pub control: Option<Control>,
     work: usize,
+    /// How much of the middle the texture map takes.
+    split: f32,
     asking: Option<(Ask, Receiver<Option<PathBuf>>)>,
     loading: Option<(PathBuf, Receiver<Opened>)>,
     /// A value that is being dragged, to keep once it is let go.
@@ -171,6 +177,8 @@ impl App {
             pages: Default::default(),
             after: None,
             control: start.control,
+            map: MapView::default(),
+            split: 0.5,
             work: 0,
             asking: None,
             loading: None,
@@ -282,6 +290,11 @@ impl App {
         }
     }
 
+    /// Where the pointer is.
+    pub fn pointer(&self) -> Option<egui::Pos2> {
+        self.ctx.input(|i| i.pointer.latest_pos())
+    }
+
     pub fn can(&self, id: &str) -> bool {
         if menu::OWN.iter().any(|o| o.0 == id) {
             return !self.at_home || id.starts_with("ui.");
@@ -294,6 +307,9 @@ impl App {
     /// Does what a key, a menu or a button asks for, asking the person for what is missing.
     pub fn start(&mut self, id: &'static str) {
         self.settle();
+        if self.map_takes(id) {
+            return;
+        }
         let ctx = self.ctx.clone();
         if let Some(kind) = gesture_of(id) {
             let r = self.view.rect;
@@ -713,6 +729,8 @@ impl App {
 
     fn arrange(&mut self, work: usize) {
         self.work = work;
+        self.map_end(false);
+        self.map.open = false;
         let camera = self.session.scene().camera.is_some();
         match work {
             0 => {
@@ -720,7 +738,12 @@ impl App {
                 self.view.by_camera = false;
                 self.tab = Tab::Object;
             }
-            1 => {
+            MAPS => {
+                self.view.shade = Shade::Material;
+                self.view.by_camera = false;
+                self.map_enter();
+            }
+            2 => {
                 self.view.shade = Shade::Material;
                 self.view.by_camera = false;
                 self.tab = Tab::Material;
@@ -742,6 +765,9 @@ impl App {
         }
         if self.gesture.is_some() {
             return self.gesture_keys(ctx);
+        }
+        if self.map.is_working() {
+            return self.map_keys(ctx);
         }
         let typing = ctx.egui_wants_keyboard_input();
         let events = ctx.input(|i| i.events.clone());
@@ -765,7 +791,7 @@ impl App {
             }
             if let Some(id) = self.id_for(key, mods) {
                 self.start(id);
-                if self.gesture.is_some() {
+                if self.gesture.is_some() || self.map.is_working() {
                     return;
                 }
             }
@@ -1112,7 +1138,21 @@ impl App {
         let panel = color(look.palette.surface_panel);
         ui.painter().rect_filled(rail, round, panel);
         self.tools(ui, look, rail);
-        self.show_view(ui, look, view);
+        if self.map.open {
+            let mid = view.left() + view.width() * self.split;
+            let (left, right) = view.split_left_right_at_x(mid);
+            let (left, right) = (
+                left.with_max_x(mid - GAP / 2.0),
+                right.with_min_x(mid + GAP / 2.0),
+            );
+            self.show_map(ui, look, left);
+            self.show_view(ui, look, right);
+            let gap = Rect::from_min_max(left.right_top(), right.left_bottom());
+            let d = drag(ui, gap, "split", egui::CursorIcon::ResizeHorizontal).x;
+            self.split = (self.split + d / view.width().max(1.0)).clamp(0.25, 0.75);
+        } else {
+            self.show_view(ui, look, view);
+        }
         self.tree = self.tree.clamp(140.0, (area.height() - 220.0).max(140.0));
         let (top, low) = side.split_top_bottom_at_y(side.top() + self.tree);
         let low = low.with_min_y(low.top() + GAP);
@@ -1191,8 +1231,12 @@ impl App {
     fn footer(&mut self, ui: &mut Ui, look: &Look, rect: Rect) {
         let ink = color(look.palette.text_secondary);
         let font = egui::FontId::proportional(12.0);
-        let text = if self.gesture.is_some() {
+        let text = if self.map.is_working() {
+            tr("Click to keep it, Esc to leave it as it was. X and Y for a direction, or type an amount.")
+        } else if self.gesture.is_some() {
             tr("Click to keep it, Esc to leave it as it was. X, Y and Z for an axis, or type an amount.")
+        } else if self.map.open && matches!(self.session.mode(), Mode::Edit(_)) {
+            tr("Over the map: drag a piece to move it, G moves, R turns, S scales. U unwraps again.")
         } else if matches!(self.session.mode(), Mode::Edit(_)) {
             tr("E extrudes, I insets, Ctrl+B bevels, Ctrl+R cuts a loop. Tab goes back to objects.")
         } else {

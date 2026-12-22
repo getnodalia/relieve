@@ -438,8 +438,8 @@ impl App {
                     self.run("uv.unwrap", &json!({"method": m.0}));
                 }
             }
-            if from.has_uvs() {
-                crate::flat::show(ui, look, &from);
+            if from.has_uvs() && !self.map.open {
+                crate::map::show(ui, look, &from);
             }
         });
     }

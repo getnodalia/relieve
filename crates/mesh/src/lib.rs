@@ -13,6 +13,7 @@ mod edit;
 mod exact;
 mod flatten;
 mod loops;
+mod map;
 mod mesh;
 pub mod modifier;
 mod primitives;
@@ -35,6 +36,9 @@ pub use edit::{
 };
 pub use flatten::{map_borders, unwrap_seams, Flat};
 pub use loops::{edge_loop, edge_ring, loop_cut};
+pub use map::{
+    join_map, map_corners, map_middle, map_pieces, map_transform, pack_map, whole_pieces,
+};
 pub use mesh::{edge_key, EdgeKey, Mesh, MeshError, MAX_CORNERS, MAX_VERTICES};
 pub use primitives::{
     circle, cone, cube, cylinder, grid, ico_sphere, monolith, plane, torus, uv_sphere,
@@ -45,3 +49,5 @@ pub use topology::{Edge, Topology};
 pub use uv::{unwrap_box, unwrap_charts, unwrap_planar, unwrap_sphere};
 #[cfg(test)]
 mod boolean_tests;
+#[cfg(test)]
+mod map_tests;

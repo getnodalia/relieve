@@ -326,6 +326,7 @@ impl App {
 
     /// Ends the gesture, keeping it or not.
     pub fn finish(&mut self, keep: bool) {
+        self.map_end(keep);
         let Some(g) = self.gesture.take() else { return };
         self.view.errors = None;
         if !keep || !g.is_ready() {
@@ -747,6 +748,10 @@ impl App {
                 self.view.spent = !up;
                 self.press_in_gesture();
             }
+            return;
+        }
+        if self.map.is_working() {
+            self.view.spent = true;
             return;
         }
         if self.view.spent {
@@ -1479,7 +1484,7 @@ fn picture(ui: &Ui, rect: Rect, round: CornerRadius, id: egui::TextureId) {
         .add(egui::epaint::RectShape::filled(rect, round, Color32::WHITE).with_texture(id, FULL));
 }
 
-fn pill(ui: &Ui, look: &Look, mid: Pos2, text: &str, bad: bool) {
+pub fn pill(ui: &Ui, look: &Look, mid: Pos2, text: &str, bad: bool) {
     let p = look.palette;
     let g = ui.painter().layout_no_wrap(
         text.to_owned(),

@@ -67,6 +67,7 @@ Circle	Círculo
 Clean	Limpia
 Clear recent files	Vaciar los recientes
 Clear seam	Quitar costura
+Click to keep it, Esc to leave it as it was. X and Y for a direction, or type an amount.	Haz clic para dejarlo, Esc para que quede como estaba. X e Y para una dirección, o escribe una cantidad.
 Click to keep it, Esc to leave it as it was. X, Y and Z for an axis, or type an amount.	Clic para dejarlo así, Esc para volver a como estaba. X, Y y Z para un eje, o escribe una cantidad.
 Close	Cerrar
 Closed	Cerrada
@@ -109,6 +110,7 @@ Empty	Vacío
 Empty scene	Escena vacía
 Enter	Intro
 Even	Equilibrada
+Even detail	Mismo detalle
 Even out	Igualar tamaños
 Exported	Exportado
 Export…	Exportar…
@@ -126,6 +128,8 @@ Flat	Plano
 Flat side views	Vistas laterales planas
 Flat, from above	Plano, desde arriba
 Flip normals	Invertir normales
+Flip sideways	Voltear de lado a lado
+Flip up and down	Voltear de arriba abajo
 Focal length	Distancia focal
 Focus	Enfoque
 Forget	Olvidar
@@ -167,6 +171,7 @@ Invert	Invertir
 It shows	Enseña
 Jar	Tarro
 Join	Unir
+Join in the map	Unir en el mapa
 Join within	Unir a menos de
 Keep the shape	Conservar la forma
 Keyboard shortcuts	Atajos de teclado
@@ -208,6 +213,7 @@ Monolith	Monolito
 More	Más
 Mouse	Ratón
 Move	Mover
+Move in the map	Mover en el mapa
 Move modifier	Mover modificador
 Move the view	Mover la vista
 Movement	Movimiento
@@ -247,7 +253,9 @@ Open…	Abrir…
 Operation	Operación
 Origin to geometry	Origen a la geometría
 Orthographic	Ortográfica
+Over the map: drag a piece to move it, G moves, R turns, S scales. U unwraps again.	Sobre el mapa: arrastra una pieza para moverla, G mueve, R gira, S escala. U vuelve a desplegar.
 Own	Propio
+Pack the map	Encajar el mapa
 Paper	Papel
 Parent to active	Emparentar al activo
 Part of Nodalia · Creator	Parte de Nodalia · Creator
@@ -259,6 +267,7 @@ Perspective or flat	Perspectiva o plana
 Picture	Imagen
 Picture saved	Imagen guardada
 Pictures	Imágenes
+Piece of the texture map	Pieza del mapa de textura
 Plain	Simple
 Plane	Plano
 Plinth	Peana
@@ -272,6 +281,7 @@ Projection	Proyección
 Proportional editing (O)	Edición proporcional (O)
 Put the camera here	Poner la cámara aquí
 Quality	Calidad
+Quarter turn	Cuarto de vuelta
 Radius	Radio
 Raw clay	Barro crudo
 Ready: {} samples	Listo: {} muestras
@@ -295,6 +305,7 @@ Right	Derecha
 Ring	Anillo
 Rings	Anillos
 Rotate	Girar
+Rotate in the map	Girar en el mapa
 Rotation	Rotación
 Rough and metal	Rugosidad y metal
 Roughness	Rugosidad
@@ -307,6 +318,7 @@ Save picture…	Guardar imagen…
 Save the changes?	¿Guardar los cambios?
 Saved	Guardado
 Scale	Escala
+Scale in the map	Escalar en el mapa
 Scenes and models	Escenas y modelos
 Seams	Costuras
 Search	Buscar
@@ -317,6 +329,7 @@ Segments	Segmentos
 Select	Seleccionar
 Select a mesh to see its material	Selecciona una malla para ver su material
 Select a mesh to see its modifiers	Selecciona una malla para ver sus modificadores
+Select a mesh to see its texture map	Selecciona una malla para ver su mapa de textura
 Select an edge loop	Seleccionar un bucle de aristas
 Select an object to see its properties	Selecciona un objeto para ver sus propiedades
 Separate	Separar
@@ -375,11 +388,13 @@ Subtract	Restar
 Sun	Sol
 Sun light	Luz de sol
 Surface	Superficie
+Tab goes into the mesh, to work on its map	Tab entra en la malla para trabajar en su mapa
 Take off	Quitar
 Taper	Afilar
 Terracotta	Terracota
 Text	Texto
 Texture map	Mapa de textura
+Textures	Texturas
 The 3D view needs a graphics card with Vulkan, Metal, DirectX 12 or OpenGL	La vista 3D necesita una tarjeta gráfica con Vulkan, Metal, DirectX 12 u OpenGL
 The desktop's	Los del escritorio
 The lens of the view	El objetivo de la vista
@@ -392,6 +407,7 @@ The view	La vista
 The view turns around the selection.	La vista gira alrededor de la selección.
 The wheel goes nearer where it went farther.	La rueda acerca donde antes alejaba.
 Theme	Tema
+There is no texture map yet: U unwraps the mesh	Aún no hay mapa de textura: U despliega la malla
 They change the next time Relieve starts.	Cambian la próxima vez que se abra Relieve.
 They start	Empiezan
 Thickness	Grosor
@@ -411,6 +427,7 @@ Turn around what is selected	Girar alrededor de lo seleccionado
 Turn off	Apagar
 Turn on	Encender
 Turn the view	Girar la vista
+Turn to fit	Girar para encajar
 Turned off, it starts with a new scene.	Si está apagado, empieza con una escena nueva.
 Turned off, the desktop draws its own. Counts from the next start.	Si está apagado, el escritorio dibuja los suyos. Cuenta desde el próximo inicio.
 Turning	Giro
@@ -438,6 +455,7 @@ What the view shows besides the scene.	Lo que la vista enseña además de la esc
 Wheel	Rueda
 When Relieve starts	Al abrir Relieve
 Whether things move from one state to another or change at once.	Si las cosas se mueven de un estado a otro o cambian de golpe.
+Whole pieces	Piezas enteras
 Wide	Angular
 Width	Ancho
 Window	Ventana
@@ -475,6 +493,7 @@ it is neither PNG nor JPEG	no es ni PNG ni JPEG
 leave edit mode first	sal antes del modo de edición
 leave edit mode to apply modifiers	sal del modo de edición para aplicar modificadores
 nothing is selected	no hay nada seleccionado
+nothing selected is in that piece of the map	nada de lo seleccionado está en esa pieza del mapa
 nothing would be left	no quedaría nada
 one of its modifiers does not work; take it off first	uno de sus modificadores no funciona; quítalo antes
 one of the objects has no size	uno de los objetos no tiene tamaño
@@ -485,6 +504,7 @@ select a mesh first	selecciona antes una malla
 select an object first	selecciona antes un objeto
 select at least one edge to bevel	selecciona al menos una arista que biselar
 select at least one face	selecciona al menos una cara
+select edges with a different piece of the map on each side	selecciona aristas con una pieza distinta del mapa a cada lado
 select meshes first	selecciona antes mallas
 select one edge the cut should cross, or give “edge”	selecciona una arista que el corte deba cruzar
 select only some of the faces	selecciona solo algunas de las caras
@@ -497,12 +517,14 @@ that is not a camera	eso no es una cámara
 that is not a light	eso no es una luz
 that is too far	eso está demasiado lejos
 that is too many materials	son demasiados materiales
+that would send the map too far away	eso mandaría el mapa demasiado lejos
 the active object has no size	el objeto activo no tiene tamaño
 the active object is not a mesh	el objeto activo no es una malla
 the file could not be read	no se pudo leer el archivo
 the file is damaged: {}	el archivo está dañado: {}
 the glTF is not sound JSON: {}	el glTF no es un JSON correcto: {}
 the materials could not be read: {}	no se pudieron leer los materiales: {}
+the mesh has no texture map; unwrap it first	la malla no tiene mapa de textura; despliégala antes
 the mesh is broken: {}	la malla está rota: {}
 the object being edited is gone	el objeto que se editaba ya no está
 the object has no modifiers	el objeto no tiene modificadores

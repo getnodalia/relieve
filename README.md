@@ -14,7 +14,7 @@ It is in early development: there is no release yet.
   displace, deform, smooth, weld, triangulate and boolean.
 - **Solids** joined, cut and crossed with each other, at once or as a modifier.
 - **Materials and light.** Physically based materials with picture textures, unwrapping by seams or charts,
-  box, plane or sphere, lights, cameras and a sky.
+  box, plane or sphere, a texture map edited by hand, lights, cameras and a sky.
 - **Views.** A GPU view (solid, material preview) and a path tracer on the CPU for the rendered view
   and for stills in PNG or EXR.
 - **Files.** Its own `.relieve`; reads and writes glTF, GLB, OBJ, STL and PLY.

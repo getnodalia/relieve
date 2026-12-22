@@ -8,13 +8,14 @@ mod assets;
 mod chrome;
 mod control;
 mod dialogs;
-mod flat;
+
 mod gesture;
 mod home;
 mod i18n;
 mod jobs;
 #[cfg(target_os = "linux")]
 mod linux_menu;
+mod map;
 mod menu;
 mod outliner;
 mod picker;
