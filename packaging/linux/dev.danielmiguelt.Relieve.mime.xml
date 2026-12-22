@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Installed as share/mime/packages/dev.danielmiguelt.Relieve.xml (package.sh). Relieve declares its own scene and
+     the models it imports, so the file manager can offer it for them. It never takes a default
+     from the program the person already uses: the desktop entry only lists the types. -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-relieve">
+    <comment>Relieve scene</comment>
+    <comment xml:lang="es">Escena de Relieve</comment>
+    <icon name="dev.danielmiguelt.Relieve"/>
+    <glob pattern="*.relieve"/>
+  </mime-type>
+  <mime-type type="model/gltf-binary">
+    <comment>glTF binary model</comment>
+    <comment xml:lang="es">Modelo glTF binario</comment>
+    <glob pattern="*.glb"/>
+  </mime-type>
+  <mime-type type="model/gltf+json">
+    <comment>glTF model</comment>
+    <comment xml:lang="es">Modelo glTF</comment>
+    <glob pattern="*.gltf"/>
+  </mime-type>
+  <mime-type type="model/obj">
+    <comment>OBJ model</comment>
+    <comment xml:lang="es">Modelo OBJ</comment>
+    <glob pattern="*.obj"/>
+  </mime-type>
+  <mime-type type="model/stl">
+    <comment>STL model</comment>
+    <comment xml:lang="es">Modelo STL</comment>
+    <glob pattern="*.stl"/>
+  </mime-type>
+  <mime-type type="model/ply">
+    <comment>PLY model</comment>
+    <comment xml:lang="es">Modelo PLY</comment>
+    <glob pattern="*.ply"/>
+  </mime-type>
+</mime-info>

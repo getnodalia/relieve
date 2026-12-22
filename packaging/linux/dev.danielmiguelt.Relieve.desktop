@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=Relieve
+GenericName=3D modelling
+GenericName[es]=Modelado 3D
+Comment=Model, texture, light and render in 3D
+Comment[es]=Modela, texturiza, ilumina y renderiza en 3D
+Exec=relieve %f
+TryExec=relieve
+Icon=dev.danielmiguelt.Relieve
+Terminal=false
+StartupNotify=true
+StartupWMClass=dev.danielmiguelt.Relieve
+Categories=Graphics;3DGraphics;
+MimeType=application/x-relieve;model/gltf-binary;model/gltf+json;model/obj;model/stl;model/ply;
+Keywords=3d;modelling;mesh;render;material;gltf;stl;obj;

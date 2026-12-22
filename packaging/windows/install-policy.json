@@ -1,0 +1,61 @@
+{
+  "id": "relieve",
+  "name": "Relieve",
+  "upgradeCode": "71E76622-35C5-43C2-9DF9-4FAB702A462A",
+  "sources": [
+    "relieve.wxs",
+    "installer-ui.wxs"
+  ],
+  "icon": "assets/app-icon/relieve.ico",
+  "localization": [],
+  "extensions": [],
+  "payloads": [
+    "relieve.exe",
+    "relieve-cli.exe"
+  ],
+  "registry": [
+    [
+      "-1",
+      "Software\\Classes\\Relieve.Model\\shell\\open\\command",
+      "",
+      "\"[#RelieveExe]\" \"%1\""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\.glb\\OpenWithProgids",
+      "Relieve.Model",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\Applications\\relieve.exe",
+      "FriendlyAppName",
+      "Relieve"
+    ],
+    [
+      "-1",
+      "Software\\Classes\\Applications\\relieve.exe\\shell\\open\\command",
+      "",
+      "\"[#RelieveExe]\" \"%1\""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\Applications\\relieve.exe\\SupportedTypes",
+      ".relieve",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\Applications\\relieve.exe\\SupportedTypes",
+      ".glb",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\relieve.exe",
+      "",
+      "[#RelieveExe]"
+    ]
+  ],
+  "mode": "dualScope"
+}

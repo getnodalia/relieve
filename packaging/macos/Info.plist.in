@@ -1,0 +1,153 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Template: packaging/macos/package.sh substitutes @VERSION@ (full, e.g. 0.2.0-rc.1),
+     @SHORT_VERSION@ (numeric X.Y.Z) and @BUILD_SHA@. -->
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key>
+  <string>en</string>
+  <!-- UI translations are embedded in Rust; declare them for AppKit's system dialogs (open and
+       save panels). Keep in sync with the interface languages (apps/relieve/src/i18n.rs). -->
+  <key>CFBundleLocalizations</key>
+  <array>
+    <string>en</string>
+    <string>es</string>
+  </array>
+  <key>CFBundleDisplayName</key>
+  <string>Relieve</string>
+  <key>CFBundleName</key>
+  <string>Relieve</string>
+  <key>CFBundleExecutable</key>
+  <string>Relieve</string>
+  <key>CFBundleIdentifier</key>
+  <string>dev.danielmiguelt.Relieve</string>
+  <key>CFBundleInfoDictionaryVersion</key>
+  <string>6.0</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleSignature</key>
+  <string>????</string>
+  <key>CFBundleShortVersionString</key>
+  <string>@SHORT_VERSION@</string>
+  <key>CFBundleVersion</key>
+  <string>@SHORT_VERSION@</string>
+  <key>RelieveVersion</key>
+  <string>@VERSION@</string>
+  <key>RelieveBuildCommit</key>
+  <string>@BUILD_SHA@</string>
+  <key>CFBundleIconFile</key>
+  <string>Relieve</string>
+  <key>LSApplicationCategoryType</key>
+  <string>public.app-category.graphics-design</string>
+  <!-- Must match MACOSX_DEPLOYMENT_TARGET in package.sh. -->
+  <key>LSMinimumSystemVersion</key>
+  <string>11.0</string>
+  <key>NSHighResolutionCapable</key>
+  <true/>
+  <key>NSSupportsAutomaticGraphicsSwitching</key>
+  <true/>
+  <key>NSRequiresAquaSystemAppearance</key>
+  <false/>
+  <key>NSHumanReadableCopyright</key>
+  <string>Copyright © the Relieve authors. MIT OR Apache-2.0.</string>
+
+  <!-- Relieve's own scene (Owner) and the models it imports (Alternate: offered under Open With,
+       never taking the default). The open-documents Apple event is answered by nodalia-open. -->
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>Relieve scene</string>
+      <key>CFBundleTypeRole</key>
+      <string>Editor</string>
+      <key>LSHandlerRank</key>
+      <string>Owner</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>dev.danielmiguelt.Relieve.scene</string>
+      </array>
+      <key>CFBundleTypeIconFile</key>
+      <string>Relieve</string>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>glTF model</string>
+      <key>CFBundleTypeRole</key>
+      <string>Editor</string>
+      <key>LSHandlerRank</key>
+      <string>Alternate</string>
+      <key>CFBundleTypeExtensions</key>
+      <array>
+        <string>glb</string>
+        <string>gltf</string>
+      </array>
+      <key>CFBundleTypeIconFile</key>
+      <string>Relieve</string>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>OBJ model</string>
+      <key>CFBundleTypeRole</key>
+      <string>Editor</string>
+      <key>LSHandlerRank</key>
+      <string>Alternate</string>
+      <key>CFBundleTypeExtensions</key>
+      <array>
+        <string>obj</string>
+      </array>
+      <key>CFBundleTypeIconFile</key>
+      <string>Relieve</string>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>STL model</string>
+      <key>CFBundleTypeRole</key>
+      <string>Editor</string>
+      <key>LSHandlerRank</key>
+      <string>Alternate</string>
+      <key>CFBundleTypeExtensions</key>
+      <array>
+        <string>stl</string>
+      </array>
+      <key>CFBundleTypeIconFile</key>
+      <string>Relieve</string>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>PLY model</string>
+      <key>CFBundleTypeRole</key>
+      <string>Editor</string>
+      <key>LSHandlerRank</key>
+      <string>Alternate</string>
+      <key>CFBundleTypeExtensions</key>
+      <array>
+        <string>ply</string>
+      </array>
+      <key>CFBundleTypeIconFile</key>
+      <string>Relieve</string>
+    </dict>
+  </array>
+  <key>UTExportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeIdentifier</key>
+      <string>dev.danielmiguelt.Relieve.scene</string>
+      <key>UTTypeDescription</key>
+      <string>Relieve scene</string>
+      <key>UTTypeConformsTo</key>
+      <array>
+        <string>public.data</string>
+      </array>
+      <key>UTTypeIconFile</key>
+      <string>Relieve</string>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key>
+        <array><string>relieve</string></array>
+        <key>public.mime-type</key>
+        <array><string>application/x-relieve</string></array>
+      </dict>
+    </dict>
+  </array>
+</dict>
+</plist>

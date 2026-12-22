@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Relieve" Manufacturer="Nodalia" Version="$(var.Version)" UpgradeCode="71E76622-35C5-43C2-9DF9-4FAB702A462A" Scope="perUserOrMachine" Compressed="yes" Language="1033">
+    <SummaryInformation Description="Relieve: 3D modelling, materials and rendering" Manufacturer="Nodalia" />
+    <?include $(sys.SOURCEFILEDIR)install-policy.wxi?>
+    <!-- Same-version upgrades let successive pre-releases of one X.Y.Z replace each other
+         (MSI versions are numeric, so 1.2.3-rc.1 and 1.2.3-rc.2 are both 1.2.3). -->
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of Relieve is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="RelieveIcon.ico" SourceFile="$(var.IconPath)" />
+    <Property Id="ARPPRODUCTICON" Value="RelieveIcon.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://getnodalia.com/relieve" />
+    <Property Id="ARPURLUPDATEINFO" Value="https://getnodalia.com/relieve" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/getnodalia/relieve/issues" />
+
+    <!-- Shared native setup UI (installer-ui.wxs), including install/uninstall completion. -->
+
+    <StandardDirectory Id="ProgramFiles6432Folder">
+      <Directory Id="NodaliaSuiteFolder" Name="Nodalia">
+        <Directory Id="INSTALLFOLDER" Name="Relieve" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+
+    <Feature Id="Main" Title="Relieve" Level="1">
+      <ComponentGroupRef Id="RelieveFiles" />
+      <ComponentGroupRef Id="NodaliaInstallerSettings" />
+    </Feature>
+    <!-- Shared full UI; app installation policy remains below. -->
+    <UIRef Id="NodaliaInstallerUI" />
+  </Package>
+
+  <Fragment>
+    <ComponentGroup Id="RelieveFiles" Directory="INSTALLFOLDER">
+      <Component Id="RelieveApp" Guid="82DCF2F5-611B-4460-AF54-D2F81B723E4F">
+        <!-- relieve.exe is the desktop app; relieve-cli.exe below does the same without a window. -->
+        <File Id="RelieveExe" Source="$(var.BinDir)\relieve.exe" KeyPath="yes">
+          <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="Relieve" Description="Relieve: 3D modelling, materials and rendering" WorkingDirectory="INSTALLFOLDER" Advertise="yes" Icon="RelieveIcon.ico" IconIndex="0" />
+        </File>
+        <!-- A ProgId icon must be a File: the package icon is installed beside the exe for it. -->
+        <File Id="RelieveIconFile" Name="relieve.ico" Source="$(var.IconPath)" />
+
+        <!-- .relieve: Relieve's own scene; Relieve is its default app. The icon is the .ico of the
+             package: relieve.exe carries no icon resource of its own yet. -->
+        <ProgId Id="Relieve.Scene" Description="Relieve Scene" Icon="RelieveIconFile" IconIndex="0">
+          <Extension Id="relieve" ContentType="application/x-relieve">
+            <Verb Id="open" Command="Open" TargetFile="RelieveExe" Argument="&quot;%1&quot;" />
+          </Extension>
+        </ProgId>
+        <!-- Models it imports: offered under "Open with", never made the default. -->
+        <RegistryValue Root="HKMU" Key="Software\Classes\Relieve.Model" Value="3D model" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Relieve.Model\DefaultIcon" Value="[#RelieveIconFile]" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Relieve.Model\shell\open\command" Value="&quot;[#RelieveExe]&quot; &quot;%1&quot;" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\.glb\OpenWithProgids" Name="Relieve.Model" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\.gltf\OpenWithProgids" Name="Relieve.Model" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\.obj\OpenWithProgids" Name="Relieve.Model" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\.stl\OpenWithProgids" Name="Relieve.Model" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\.ply\OpenWithProgids" Name="Relieve.Model" Value="" Type="string" />
+
+        <!-- "Open with" app list and the Run dialog (Win+R "relieve"). -->
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\relieve.exe" Name="FriendlyAppName" Value="Relieve" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\relieve.exe\shell\open\command" Value="&quot;[#RelieveExe]&quot; &quot;%1&quot;" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\relieve.exe\SupportedTypes" Name=".relieve" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\relieve.exe\SupportedTypes" Name=".glb" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\relieve.exe\SupportedTypes" Name=".gltf" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\relieve.exe\SupportedTypes" Name=".obj" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\relieve.exe\SupportedTypes" Name=".stl" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\relieve.exe\SupportedTypes" Name=".ply" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Microsoft\Windows\CurrentVersion\App Paths\relieve.exe" Value="[#RelieveExe]" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Relieve" Name="InstallDir" Value="[INSTALLFOLDER]" Type="string" />
+      </Component>
+
+      <Component Id="RelieveCli">
+        <File Id="RelieveCliExe" Source="$(var.BinDir)\relieve-cli.exe" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+</Wix>
