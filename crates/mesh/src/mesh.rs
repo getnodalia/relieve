@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The mesh itself: storage, invariants, normals and measures.
 
+use crate::topology::ring_edges;
 use glam::{Mat4, Vec2, Vec3};
+use std::collections::BTreeSet;
 
 /// Most vertices a mesh may have.
 pub const MAX_VERTICES: usize = 16_000_000;
@@ -61,6 +63,8 @@ pub struct Mesh {
     pub(crate) normals: Vec<Vec3>,
     pub(crate) materials: Vec<u16>,
     pub(crate) smooth: Vec<bool>,
+    /// The edges where a texture map may come apart.
+    pub(crate) seams: BTreeSet<EdgeKey>,
 }
 
 impl Default for Mesh {
@@ -73,6 +77,7 @@ impl Default for Mesh {
             normals: Vec::new(),
             materials: Vec::new(),
             smooth: Vec::new(),
+            seams: BTreeSet::new(),
         }
     }
 }
@@ -101,6 +106,7 @@ impl Mesh {
             normals,
             materials,
             smooth,
+            seams: BTreeSet::new(),
         };
         mesh.check()?;
         Ok(mesh)
@@ -123,6 +129,16 @@ impl Mesh {
         {
             return broken("its face table does not match its corners".into());
         }
+        if let Some((a, b)) = self.seams.iter().find(|(a, b)| a >= b) {
+            return broken(format!("the seam {a}, {b} is not an edge"));
+        }
+        if self
+            .seams
+            .iter()
+            .any(|(_, b)| *b as usize >= self.positions.len())
+        {
+            return broken("a seam names a vertex that does not exist".into());
+        }
         for uv in [self.uvs.len(), self.normals.len()] {
             if uv != 0 && uv != self.corners.len() {
                 return broken("a corner attribute has the wrong length".into());
@@ -144,6 +160,61 @@ impl Mesh {
             }
         }
         Ok(())
+    }
+
+    /// The edges where a texture map may come apart.
+    pub fn seams(&self) -> &BTreeSet<EdgeKey> {
+        &self.seams
+    }
+
+    /// Marks edges as seams, or clears them. Pairs that are not edges of the mesh are left out.
+    pub fn mark_seams(&mut self, edges: impl IntoIterator<Item = EdgeKey>, on: bool) {
+        for (a, b) in edges {
+            let key = edge_key(a, b);
+            if on {
+                self.seams.insert(key);
+            } else {
+                self.seams.remove(&key);
+            }
+        }
+        self.drop_lost_seams();
+    }
+
+    /// Forgets the seams whose edge is gone.
+    pub fn drop_lost_seams(&mut self) {
+        if self.seams.is_empty() {
+            return;
+        }
+        let mut left = BTreeSet::new();
+        for f in 0..self.face_count() {
+            for (a, b) in ring_edges(self.face(f)) {
+                let key = edge_key(a, b);
+                if self.seams.contains(&key) {
+                    left.insert(key);
+                }
+            }
+        }
+        self.seams = left;
+    }
+
+    /// Takes the seams of `from`, whose vertices are the first ones of this mesh. `cut` gives the
+    /// new vertices along an edge that was cut, from its smaller vertex to the other.
+    pub(crate) fn follow_seams(&mut self, from: &Mesh, cut: impl Fn(EdgeKey) -> Vec<u32>) {
+        for key in &from.seams {
+            let mut last = key.0;
+            for v in cut(*key).into_iter().chain([key.1]) {
+                self.seams.insert(edge_key(last, v));
+                last = v;
+            }
+        }
+    }
+
+    fn move_seams(&mut self, to: impl Fn(u32) -> u32) {
+        self.seams = std::mem::take(&mut self.seams)
+            .into_iter()
+            .map(|(a, b)| edge_key(to(a), to(b)))
+            .filter(|(a, b)| a != b && *b != u32::MAX)
+            .collect();
     }
 
     /// Number of vertices.
@@ -351,6 +422,8 @@ impl Mesh {
                 other.is_smooth(f),
             );
         }
+        let moved = other.seams.iter().map(|(a, b)| (a + base, b + base));
+        self.seams.extend(moved);
         Ok(())
     }
 
@@ -358,6 +431,7 @@ impl Mesh {
     pub fn with_faces(&self, keep: impl Fn(usize) -> bool) -> Mesh {
         let mut out = Mesh {
             positions: self.positions.clone(),
+            seams: self.seams.clone(),
             ..Mesh::default()
         };
         for f in (0..self.face_count()).filter(|f| keep(*f)) {
@@ -390,6 +464,7 @@ impl Mesh {
         for v in &mut self.corners {
             *v = map[*v as usize];
         }
+        self.move_seams(|v| map.get(v as usize).copied().unwrap_or(u32::MAX));
         map
     }
 
@@ -398,8 +473,10 @@ impl Mesh {
     pub fn remap(&mut self, map: &[u32]) -> Vec<u32> {
         let mut out = Mesh {
             positions: std::mem::take(&mut self.positions),
+            seams: std::mem::take(&mut self.seams),
             ..Mesh::default()
         };
+        out.move_seams(|v| map.get(v as usize).copied().unwrap_or(v));
         let mut verts: Vec<u32> = Vec::new();
         let mut uvs: Vec<Vec2> = Vec::new();
         for f in 0..self.face_count() {

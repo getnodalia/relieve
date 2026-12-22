@@ -166,7 +166,7 @@ pub(crate) fn placed<'a>(
     chosen(scene, options)
         .filter_map(|o| {
             let data = o.mesh()?;
-            let mut mesh = (*ev.get(o.id, data).mesh).clone();
+            let mut mesh = (*ev.get(scene, o.id, data).mesh).clone();
             let at = turn * places.get(&o.id).copied().unwrap_or_default();
             let mut normals = mesh.corner_normals(data.smooth_angle.to_radians());
             turn_normals(&mut normals, at);

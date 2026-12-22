@@ -1,0 +1,610 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+use crate::*;
+use glam::Vec3;
+use relieve_scene::{ObjectId, Scene};
+use serde_json::{json, Value};
+
+fn run(s: &mut Session, id: &str, p: Value) -> Value {
+    s.execute(id, &p)
+        .unwrap_or_else(|e| panic!("{id} {p}: {e}"))
+}
+
+fn fail(s: &mut Session, id: &str, p: Value) -> String {
+    let before = s.scene().clone();
+    let e = s.execute(id, &p).expect_err(id).0;
+    assert!(*s.scene() == before, "{id} changed the scene and failed");
+    e
+}
+
+fn new() -> Session {
+    Session::new(Scene::new())
+}
+
+fn at(s: &Session, id: ObjectId) -> Vec3 {
+    s.scene().matrices()[&id].w_axis.truncate()
+}
+
+fn near(a: Vec3, b: Vec3) {
+    assert!((a - b).length() < 1e-4, "{a} is not {b}");
+}
+
+fn id(v: &Value) -> ObjectId {
+    v["object"].as_u64().unwrap() as u32
+}
+
+#[test]
+fn ids_and_shortcuts_are_their_own() {
+    let mut ids = std::collections::HashSet::new();
+    let mut keys = std::collections::HashSet::new();
+    for c in commands() {
+        assert!(ids.insert(c.id), "{} is there twice", c.id);
+        // The same keys may do one thing to objects and another inside a mesh.
+        let inside = matches!(c.needs, Needs::Parts | Needs::EditMode);
+        if !c.shortcut.is_empty() {
+            assert!(keys.insert((c.shortcut, inside)), "{} twice", c.shortcut);
+        }
+        assert!(
+            c.params.is_empty() || c.param_names().count() > 0,
+            "{}",
+            c.id
+        );
+    }
+}
+
+#[test]
+fn a_box_is_modelled_step_by_step() {
+    let mut s = new();
+    run(&mut s, "object.add", json!({"kind": "cube", "size": 2}));
+    run(&mut s, "mode.toggle", json!({}));
+    let top = {
+        let m = &s.editing().unwrap().1.mesh;
+        (0..6).find(|f| m.face_normal(*f).z > 0.9).unwrap()
+    };
+    run(&mut s, "select.parts", json!({"faces": [top]}));
+    run(&mut s, "mesh.inset", json!({"amount": 0.5}));
+    run(&mut s, "mesh.extrude", json!({"distance": 1}));
+    let volume = |s: &Session| s.editing().unwrap().1.mesh.volume();
+    assert!((volume(&s) - 9.0).abs() < 1e-4, "{}", volume(&s));
+    // The last step again with another number, and only that step.
+    s.adjust(&json!({"distance": 3})).unwrap();
+    assert!((volume(&s) - 11.0).abs() < 1e-4);
+    run(&mut s, "edit.undo", json!({}));
+    assert!((volume(&s) - 8.0).abs() < 1e-4);
+    run(&mut s, "edit.redo", json!({}));
+    assert!((volume(&s) - 11.0).abs() < 1e-4);
+    assert!(s.adjust(&json!({})).is_err());
+    run(&mut s, "select.all", json!({}));
+    run(&mut s, "transform.scale", json!({"by": 0.5}));
+    assert!((volume(&s) - 11.0 / 8.0).abs() < 1e-4);
+}
+
+#[test]
+fn a_gesture_is_one_step_and_can_be_given_up() {
+    let mut s = new();
+    let o = id(&run(&mut s, "object.add", json!({})));
+    let clean = s.revision();
+    for i in 0..10 {
+        s.preview("transform.move", &json!({"by": [i, 0, 0]}))
+            .unwrap();
+        near(at(&s, o), Vec3::X * i as f32);
+    }
+    s.cancel();
+    near(at(&s, o), Vec3::ZERO);
+    assert_eq!(s.revision(), clean);
+    s.preview("transform.move", &json!({"by": [5, 0, 0]}))
+        .unwrap();
+    s.commit("transform.move", &json!({"by": [2, 0, 0]}))
+        .unwrap();
+    near(at(&s, o), Vec3::X * 2.0);
+    run(&mut s, "edit.undo", json!({}));
+    near(at(&s, o), Vec3::ZERO);
+}
+
+#[test]
+fn children_follow_and_are_not_moved_twice() {
+    let mut s = new();
+    let a = id(&run(
+        &mut s,
+        "object.add",
+        json!({"name": "a", "location": [1, 0, 0]}),
+    ));
+    let b = id(&run(
+        &mut s,
+        "object.add",
+        json!({"name": "b", "location": [3, 0, 0]}),
+    ));
+    run(&mut s, "select.objects", json!({"objects": ["b", "a"]}));
+    run(&mut s, "object.parent", json!({}));
+    near(at(&s, b), Vec3::X * 3.0);
+    run(&mut s, "transform.move", json!({"by": [0, 1, 0]}));
+    near(at(&s, a), Vec3::new(1.0, 1.0, 0.0));
+    near(at(&s, b), Vec3::new(3.0, 1.0, 0.0));
+    let turn = json!({"angle": 90, "pivot": [1, 1, 0]});
+    run(&mut s, "transform.rotate", turn);
+    near(at(&s, b), Vec3::new(1.0, 3.0, 0.0));
+    let copy = run(&mut s, "object.duplicate", json!({"by": [0, 0, 2]}));
+    let copies: Vec<u32> = serde_json::from_value(copy["objects"].clone()).unwrap();
+    near(at(&s, copies[0]), Vec3::new(1.0, 3.0, 2.0));
+    assert_eq!(s.scene().object(copies[0]).unwrap().parent, Some(copies[1]));
+    let e = fail(&mut s, "object.parent", json!({"to": copies[0]}));
+    assert!(e.contains("hang"), "{e}");
+}
+
+#[test]
+fn applying_a_transform_changes_nothing_that_is_seen() {
+    let mut s = new();
+    let a = id(&run(&mut s, "object.add", json!({"kind": "monolith"})));
+    let set = json!({"location": [1, 2, 3], "rotation": [30, 40, 50], "scale": [1, -2, 0.5]});
+    run(&mut s, "transform.set", set);
+    let b = id(&run(&mut s, "object.add", json!({"location": [5, 5, 5]})));
+    run(&mut s, "object.parent", json!({"to": a}));
+    run(&mut s, "select.objects", json!({"objects": [a]}));
+    let corner = |s: &Session| {
+        let m = &s.scene().object(a).unwrap().mesh().unwrap().mesh;
+        s.scene().matrices()[&a].transform_point3(m.positions()[3])
+    };
+    let (was, child) = (corner(&s), at(&s, b));
+    run(&mut s, "transform.origin", json!({}));
+    near(corner(&s), was);
+    run(&mut s, "transform.apply", json!({}));
+    near(corner(&s), was);
+    near(at(&s, b), child);
+    let m = &s.scene().object(a).unwrap().mesh().unwrap().mesh;
+    assert!(m.volume() > 0.0, "a mirrored mesh keeps its outside out");
+}
+
+#[test]
+fn proportional_editing_fades_with_distance() {
+    let mut s = new();
+    run(&mut s, "object.add", json!({"kind": "grid", "size": 10}));
+    run(&mut s, "mode.toggle", json!({}));
+    let mid = {
+        let m = &s.editing().unwrap().1.mesh;
+        m.positions()
+            .iter()
+            .position(|p| p.length() < 1e-4)
+            .unwrap()
+    };
+    run(&mut s, "select.parts", json!({"vertices": [mid]}));
+    run(
+        &mut s,
+        "transform.move",
+        json!({"by": [0, 0, 1], "proportional": 3}),
+    );
+    let m = &s.editing().unwrap().1.mesh;
+    let high = |x: f32| {
+        m.positions()
+            .iter()
+            .find(|p| (p.x - x).abs() < 1e-3 && p.y.abs() < 1e-3)
+            .unwrap()
+            .z
+    };
+    assert!((high(0.0) - 1.0).abs() < 1e-5);
+    assert!(high(1.0) > high(2.0) && high(2.0) > 0.0);
+    assert_eq!(high(3.0), 0.0);
+}
+
+#[test]
+fn materials_go_where_they_should() {
+    let mut s = new();
+    run(&mut s, "object.add", json!({}));
+    let red = json!({"name": "Red", "baseColor": [1, 0, 0], "roughness": 0.2});
+    run(&mut s, "material.add", red);
+    assert_eq!(s.material().unwrap().name, "Red");
+    run(&mut s, "mode.toggle", json!({}));
+    run(&mut s, "select.parts", json!({"faces": [2]}));
+    run(&mut s, "material.add", json!({"name": "Blue"}));
+    assert_eq!(s.material().unwrap().name, "Blue");
+    run(&mut s, "mode.toggle", json!({}));
+    assert_eq!(s.material().unwrap().name, "Red");
+    let e = fail(&mut s, "material.set", json!({"colour": 1}));
+    assert!(e.contains("baseColor"), "{e}");
+    run(&mut s, "material.remove", json!({"material": "Red"}));
+    assert!(s.material().is_none());
+}
+
+#[test]
+fn joining_keeps_shapes_and_materials() {
+    let mut s = new();
+    run(&mut s, "object.add", json!({"location": [5, 0, 0]}));
+    run(&mut s, "material.add", json!({"name": "a"}));
+    run(
+        &mut s,
+        "modifier.add",
+        json!({"type": "subdivision", "levels": 1, "simple": true}),
+    );
+    run(&mut s, "object.add", json!({}));
+    run(&mut s, "material.add", json!({"name": "b"}));
+    run(
+        &mut s,
+        "select.objects",
+        json!({"objects": ["Cube", "Cube 2"]}),
+    );
+    run(&mut s, "object.join", json!({}));
+    let d = s.active().unwrap().mesh().unwrap();
+    assert_eq!((s.scene().objects.len(), d.mesh.face_count()), (1, 6 + 24));
+    assert!((d.mesh.volume() - 16.0).abs() < 1e-3);
+    assert_eq!(d.slots.len(), 2);
+    assert!((d.mesh.bounds().unwrap().1.x - 6.0).abs() < 1e-4);
+}
+
+#[test]
+fn solids_combine_and_keep_their_materials() {
+    let start = || {
+        let mut s = new();
+        run(&mut s, "object.add", json!({"location": [1, 1, 1]}));
+        run(&mut s, "material.add", json!({"name": "tool"}));
+        run(&mut s, "object.add", json!({"location": [0, 0, 0]}));
+        run(&mut s, "material.add", json!({"name": "body"}));
+        run(
+            &mut s,
+            "select.objects",
+            json!({"objects": ["Cube", "Cube 2"]}),
+        );
+        s
+    };
+    for (operation, volume, faces) in [
+        ("union", 15.0, 12),
+        ("difference", 7.0, 9),
+        ("intersection", 1.0, 6),
+    ] {
+        let mut s = start();
+        run(&mut s, "object.boolean", json!({"operation": operation}));
+        let d = s.active().unwrap().mesh().unwrap();
+        assert!((d.mesh.volume() - volume).abs() < 1e-5, "{operation}");
+        assert_eq!((d.mesh.face_count(), d.slots.len()), (faces, 2));
+        assert_eq!(s.scene().objects.len(), 1);
+        run(&mut s, "edit.undo", json!({}));
+        assert_eq!(s.scene().objects.len(), 2);
+    }
+    let mut s = start();
+    run(&mut s, "object.boolean", json!({"keep": true}));
+    assert_eq!(s.scene().objects.len(), 2);
+}
+
+#[test]
+fn with_everything_selected_a_mesh_leads() {
+    let mut s = new();
+    run(&mut s, "object.add", json!({}));
+    run(&mut s, "empty.add", json!({}));
+    assert!(s.active().unwrap().mesh().is_none());
+    run(&mut s, "select.all", json!({}));
+    assert!(s.active().unwrap().mesh().is_some());
+    run(&mut s, "uv.unwrap", json!({}));
+}
+
+#[test]
+fn seams_decide_where_the_map_comes_apart() {
+    let mut s = new();
+    run(
+        &mut s,
+        "file.new",
+        json!({"start": "empty", "discard": true}),
+    );
+    run(&mut s, "object.add", json!({"kind": "cylinder"}));
+    run(&mut s, "mode.toggle", json!({}));
+    run(&mut s, "select.sharp", json!({"angle": 60}));
+    assert_eq!(run(&mut s, "uv.markSeam", json!({}))["seams"], 64);
+    let flat = run(&mut s, "uv.unwrap", json!({}));
+    assert_eq!((&flat["charts"], &flat["cuts"]), (&json!(3), &json!(1)));
+    assert!(flat["stretch"].as_f64().unwrap() < 1e-4);
+    // The cut it had to add can be kept.
+    let all = run(&mut s, "uv.markSeam", json!({"from": "map"}));
+    assert_eq!(all["seams"], 65);
+    run(&mut s, "select.seams", json!({}));
+    assert_eq!(s.parts().edges.len(), 65);
+    let copy = relieve_scene::from_bytes(&relieve_scene::to_bytes(s.scene()).unwrap());
+    let kept = copy.unwrap().objects[0].mesh().unwrap().mesh.clone();
+    assert_eq!(kept.seams().len(), 65);
+    assert_eq!(
+        run(&mut s, "uv.markSeam", json!({"clear": true}))["seams"],
+        0
+    );
+}
+
+#[test]
+fn a_boolean_modifier_follows_the_other_object() {
+    let mut s = new();
+    let tool = run(&mut s, "object.add", json!({"location": [1, 1, 1]}));
+    let body = run(&mut s, "object.add", json!({}));
+    let (tool, body) = (tool["object"].clone(), body["object"].clone());
+    run(&mut s, "select.objects", json!({"objects": [tool, body]}));
+    run(
+        &mut s,
+        "modifier.add",
+        json!({"type": "boolean", "hide": true}),
+    );
+    let id = body.as_u64().unwrap() as u32;
+    let mut ev = relieve_scene::Evaluator::default();
+    let mut volume = |s: &Session| {
+        let d = s.scene().object(id).unwrap().mesh().unwrap();
+        let e = ev.get(s.scene(), id, d);
+        assert!(e.failed.is_empty(), "{:?}", e.failed);
+        e.mesh.volume()
+    };
+    assert!((volume(&s) - 7.0).abs() < 1e-5);
+    run(&mut s, "select.objects", json!({"objects": [tool]}));
+    assert!(!s.active().unwrap().visible);
+    assert!(s.scene().object(id).unwrap().mesh().unwrap().smooth_angle < 90.0);
+    run(&mut s, "transform.move", json!({"by": [-1, 0, 0]}));
+    assert!((volume(&s) - 6.0).abs() < 1e-5);
+    // Neither may need the other in turn, nor itself.
+    for with in [&body, &tool] {
+        let p = json!({"type": "boolean", "with": with});
+        assert!(s.execute("modifier.add", &p).is_err());
+    }
+    run(&mut s, "select.objects", json!({"objects": [body]}));
+    run(&mut s, "modifier.apply", json!({}));
+    let d = s.active().unwrap().mesh().unwrap();
+    assert!((d.mesh.volume() - 6.0).abs() < 1e-5 && d.modifiers.is_empty());
+}
+
+#[test]
+fn unsaved_work_is_not_lost_in_silence() {
+    let dir = std::env::temp_dir().join(format!("relieve-engine-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = |n: &str| dir.join(n).to_string_lossy().into_owned();
+    let mut s = new();
+    assert!(!s.is_unsaved());
+    run(&mut s, "object.add", json!({"kind": "torus"}));
+    assert!(s.is_unsaved());
+    let e = fail(&mut s, "file.new", json!({}));
+    assert!(e.contains("unsaved"), "{e}");
+    run(&mut s, "file.save", json!({"path": path("a")}));
+    assert!(!s.is_unsaved());
+    run(&mut s, "edit.undo", json!({}));
+    assert!(s.is_unsaved());
+    run(&mut s, "edit.redo", json!({}));
+    assert!(!s.is_unsaved());
+    let kept = s.scene().clone();
+    run(&mut s, "file.export", json!({"path": path("a.glb")}));
+    run(&mut s, "file.new", json!({"start": "vases"}));
+    run(&mut s, "file.import", json!({"path": path("a.glb")}));
+    assert_eq!(s.active().unwrap().name, "Torus");
+    run(
+        &mut s,
+        "file.open",
+        json!({"path": path("a.relieve"), "discard": true}),
+    );
+    assert!(*s.scene() == kept);
+    s.execute("file.open", &json!({"path": path("none.glb")}))
+        .unwrap_err();
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn samples_are_sound() {
+    for (id, _) in SAMPLES {
+        let mut s = sample(id).unwrap();
+        s.check().unwrap();
+        assert!(s.camera.is_some());
+        let mut ev = relieve_scene::Evaluator::default();
+        for o in &s.objects {
+            if let Some(d) = o.mesh() {
+                d.mesh.check().unwrap();
+                let e = ev.get(&s, o.id, d);
+                assert!(e.failed.is_empty(), "{}: {:?}", o.name, e.failed);
+            }
+        }
+    }
+    assert!(sample("nothing").is_none());
+}
+
+/// Every command, with everything wrong a parameter can be, in every state.
+#[test]
+fn no_command_breaks_whatever_it_is_given() {
+    let odd = [
+        json!(null),
+        json!(true),
+        json!(-1),
+        json!(0),
+        json!(1e30),
+        json!(1e-30),
+        json!(4294967295u32),
+        json!("x"),
+        json!(""),
+        json!([]),
+        json!([1]),
+        json!([0, 0, 0]),
+        json!([1e30, -1e30, 1e30]),
+        json!([[0, 1]]),
+        json!({"a": 1}),
+    ];
+    let setups: [&[(&str, Value)]; 4] = [
+        &[],
+        &[("select.all", json!({}))],
+        &[
+            ("select.objects", json!({"objects": ["Cube"]})),
+            ("modifier.add", json!({"type": "bevel"})),
+            ("material.add", json!({})),
+        ],
+        &[
+            ("select.objects", json!({"objects": ["Cube"]})),
+            ("mode.toggle", json!({})),
+        ],
+    ];
+    let scratch = std::env::temp_dir().join(format!("relieve-junk-{}", std::process::id()));
+    std::fs::create_dir_all(&scratch).unwrap();
+    for setup in setups {
+        let start = || {
+            let mut s = Session::new(starting());
+            for (c, p) in setup {
+                run(&mut s, c, p.clone());
+            }
+            s
+        };
+        for c in commands() {
+            if c.id == "render.image" {
+                continue;
+            }
+            let extra = ["type", "levels", "count", "roughness", "power"];
+            let names: Vec<&str> = c
+                .param_names()
+                .chain(c.open.then_some(extra).into_iter().flatten())
+                .collect();
+            let mut tries = vec![json!({}), json!(null), json!(3)];
+            for n in &names {
+                tries.extend(odd.iter().map(|o| json!({ *n: o })));
+            }
+            for mut p in tries {
+                // A name that would do as a file's is written where tests write.
+                if let Some(v) = p.get_mut("path") {
+                    if v.as_str().is_some_and(|v| !v.is_empty()) {
+                        *v = json!(scratch.join("junk").to_string_lossy());
+                    }
+                }
+                let mut s = start();
+                if let Err(e) = s.execute(c.id, &p) {
+                    assert!(!e.0.contains("broke inside"), "{} {p}: {e}", c.id);
+                }
+                s.scene()
+                    .clone()
+                    .check()
+                    .unwrap_or_else(|e| panic!("{} {p}: {e}", c.id));
+            }
+        }
+    }
+    std::fs::remove_dir_all(&scratch).unwrap();
+}
+
+/// Long random work, where undoing everything must bring back the beginning.
+#[test]
+fn random_work_stays_sound_and_can_be_undone() {
+    let steps: Vec<(&str, Value)> = vec![
+        ("mesh.extrude", json!({"distance": 0.3})),
+        (
+            "mesh.extrude",
+            json!({"distance": -0.1, "individual": true}),
+        ),
+        ("mesh.inset", json!({"amount": 0.05})),
+        ("mesh.bevel", json!({"width": 0.02, "segments": 2})),
+        ("mesh.subdivide", json!({})),
+        ("mesh.merge", json!({"distance": 0.01})),
+        ("mesh.merge", json!({})),
+        ("mesh.delete", json!({})),
+        ("mesh.dissolve", json!({})),
+        ("mesh.fill", json!({})),
+        ("mesh.duplicate", json!({"by": [0.2, 0.1, 0]})),
+        ("mesh.separate", json!({})),
+        ("mesh.smooth", json!({"times": 2})),
+        ("mesh.flip", json!({})),
+        ("mesh.outside", json!({})),
+        ("mesh.loopCut", json!({"cuts": 2})),
+        ("uv.markSeam", json!({})),
+        ("uv.unwrap", json!({})),
+        (
+            "transform.move",
+            json!({"by": [0.1, 0, 0.2], "proportional": 0.4}),
+        ),
+        ("transform.rotate", json!({"angle": 25, "axis": [1, 1, 0]})),
+        ("transform.scale", json!({"by": [1.1, 0.9, 1]})),
+        (
+            "object.add",
+            json!({"kind": "cylinder", "segments": 8, "size": 0.5}),
+        ),
+        ("modifier.add", json!({"type": "mirror"})),
+        ("modifier.add", json!({"type": "subdivision", "levels": 1})),
+        ("modifier.apply", json!({})),
+        ("material.add", json!({})),
+        ("object.duplicate", json!({"by": [1, 0, 0]})),
+        (
+            "object.boolean",
+            json!({"operation": "union", "keep": true}),
+        ),
+        ("modifier.add", json!({"type": "boolean"})),
+        ("object.join", json!({})),
+        ("mode.toggle", json!({})),
+        ("select.all", json!({})),
+        ("select.none", json!({})),
+        ("select.invert", json!({})),
+        ("select.more", json!({})),
+        ("select.less", json!({})),
+        ("select.linked", json!({})),
+        ("select.edgeMode", json!({})),
+        ("select.faceMode", json!({})),
+        ("select.vertexMode", json!({})),
+    ];
+    // Set it to try other work than the usual.
+    let seed = std::env::var("RELIEVE_SEED").ok();
+    let mut seed: u64 = seed.and_then(|s| s.parse().ok()).unwrap_or(11);
+    let mut total = 0;
+    let mut next = |n: usize| {
+        seed = seed
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        (seed >> 33) as usize % n
+    };
+    for _ in 0..12 {
+        let mut s = Session::new(starting());
+        run(&mut s, "select.objects", json!({"objects": ["Cube"]}));
+        let mut done = 0;
+        let start = s.scene().clone();
+        for _ in 0..90 {
+            let big = |s: &Session| {
+                let o = s.active().and_then(|o| o.mesh());
+                o.map_or(0, |m| m.mesh.face_count()) > 4000
+            };
+            if big(&s) {
+                break;
+            }
+            if s.editing().is_ok() && next(3) > 0 {
+                let n = s.editing().unwrap().1.mesh.face_count();
+                if n > 0 {
+                    let faces = [next(n), next(n), next(n)];
+                    run(&mut s, "select.parts", json!({"faces": faces}));
+                }
+            }
+            let (c, p) = &steps[next(steps.len())];
+            match s.execute(c, p) {
+                Ok(_) => done += usize::from(command(c).unwrap().changes),
+                Err(e) => assert!(!e.0.contains("broke inside"), "{c}: {e}"),
+            }
+            for o in &s.scene().objects {
+                if let Some(m) = o.mesh() {
+                    m.mesh.check().unwrap_or_else(|e| panic!("{c}: {e}"));
+                }
+            }
+            if let Ok((_, d)) = s.editing() {
+                let last = s.parts().verts.last().copied().unwrap_or(0) as usize;
+                assert!(s.parts().is_empty() || last < d.mesh.vertex_count(), "{c}");
+            }
+        }
+        total += done;
+        for _ in 0..done {
+            run(&mut s, "edit.undo", json!({}));
+        }
+        assert!(s.scene().objects == start.objects);
+        assert!(s.execute("edit.undo", &json!({})).is_err());
+    }
+    assert!(total > 100, "only {total} changes were made");
+}
+
+#[test]
+fn a_piece_of_the_map_is_taken_moved_and_packed() {
+    let mut s = new();
+    run(&mut s, "object.add", json!({}));
+    run(&mut s, "uv.unwrap", json!({ "method": "charts" }));
+    run(&mut s, "mode.toggle", json!({}));
+    run(&mut s, "select.none", json!({}));
+    let map = |s: &Session| s.editing().unwrap().1.mesh.uvs().to_vec();
+    assert!(s.execute("uv.move", &json!({ "by": [1, 0] })).is_err());
+    run(&mut s, "select.faceMode", json!({}));
+    run(&mut s, "select.mapPiece", json!({ "face": 3 }));
+    assert_eq!(s.parts().faces.len(), 1);
+    let before = map(&s);
+    run(&mut s, "uv.move", json!({ "by": [1.0, 0.5] }));
+    let after = map(&s);
+    let moved = before.iter().zip(&after).filter(|(a, b)| a != b).count();
+    assert_eq!(moved, 4);
+    run(&mut s, "uv.rotate", json!({ "angle": 360 }));
+    run(&mut s, "uv.scale", json!({ "by": [2, 2] }));
+    run(&mut s, "uv.pack", json!({}));
+    assert!(map(&s)
+        .iter()
+        .all(|u| u.max_element() < 1.0001 && u.min_element() > -0.0001));
+    assert!(s
+        .execute("select.mapPiece", &json!({ "face": 99 }))
+        .is_err());
+    assert!(s.execute("uv.move", &json!({ "by": [1] })).is_err());
+    run(&mut s, "edit.undo", json!({}));
+}

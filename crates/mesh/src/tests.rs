@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 use crate::modifier::{run, sharp_edges, Entry, Modifier};
+use crate::topology::ring_edges;
 use crate::*;
 use glam::{Vec2, Vec3};
 use std::collections::BTreeSet;
@@ -291,14 +292,17 @@ fn every_modifier_starts_well_on_a_solid() {
         cylinder(1.0, 2.0, 24),
     ] {
         for kind in Modifier::KINDS {
-            let modifier = Modifier::starting(kind, 2.0).unwrap();
+            let mut modifier = Modifier::starting(kind, 2.0).unwrap();
+            if let Modifier::Boolean { with, .. } = &mut modifier {
+                *with = Some(1);
+            }
             assert_eq!(modifier.kind(), kind);
             let e = Entry {
                 name: kind.into(),
                 enabled: true,
                 modifier,
             };
-            let (m, failed) = run(&base, std::slice::from_ref(&e));
+            let (m, failed) = run(&base, std::slice::from_ref(&e), &mut |_| Ok(cube(1.0)));
             assert!(failed.is_empty(), "{kind}: {failed:?}");
             m.check().unwrap();
             // Mirroring a shape across its own middle folds it onto itself.
@@ -358,6 +362,101 @@ fn charts_do_not_overlap_and_fit() {
             })
             .sum();
         assert!(area > 0.25 && area <= 1.0, "used {area}");
+    }
+}
+
+/// Whether every face keeps its side up in the map.
+fn unfolded(m: &Mesh) -> bool {
+    (0..m.face_count()).all(|f| {
+        let uv = m.face_uvs(f);
+        let turn = |i: usize| (uv[i] - uv[0]).perp_dot(uv[i + 1] - uv[0]);
+        (1..uv.len() - 1).map(turn).sum::<f32>() > 0.0
+    })
+}
+
+#[test]
+fn a_tube_unrolls_exactly_along_its_seams() {
+    let mut m = cylinder(1.0, 3.0, 32);
+    let caps = sharp_edges(&m, 1.0);
+    m.mark_seams(caps, true);
+    let up = m.face(0).to_vec();
+    m.mark_seams(
+        ring_edges(&up)
+            .filter(|(a, b)| {
+                let d = m.positions()[*a as usize] - m.positions()[*b as usize];
+                d.z.abs() > 1.0
+            })
+            .take(1)
+            .collect::<Vec<_>>(),
+        true,
+    );
+    let flat = unwrap_seams(&mut m, 10, 0.01).unwrap();
+    assert_eq!((flat.charts, flat.cuts), (3, 0));
+    assert!(flat.stretch < 1e-4, "{flat:?}");
+    assert!(unfolded(&m));
+}
+
+#[test]
+fn what_will_not_lie_flat_is_cut_open() {
+    // A tube without its lengthwise seam, a closed box, a ring, balls and a cone on its base.
+    let mut hat = cone(1.0, 0.0, 2.0, 24);
+    let base = sharp_edges(&hat, 1.0);
+    hat.mark_seams(base, true);
+    let mut tube = cylinder(1.0, 3.0, 24);
+    let caps = sharp_edges(&tube, 1.0);
+    tube.mark_seams(caps, true);
+    let shapes = [
+        (tube, 3, 1e-4),
+        (cube(2.0), 1, 1e-4),
+        (hat, 2, 1e-4),
+        (torus(1.0, 0.25, 24, 12), 1, 0.35),
+        (uv_sphere(1.0, 24, 12), 1, 0.8),
+        (ico_sphere(1.0, 3), 1, 0.8),
+    ];
+    for (i, (mut m, charts, most)) in shapes.into_iter().enumerate() {
+        let flat = unwrap_seams(&mut m, 20, 0.01).unwrap();
+        println!("{i}: {flat:?} {}", unfolded(&m));
+        assert_eq!(flat.charts, charts, "{i}");
+        assert!(flat.cuts > 0 && flat.stretch < most, "{i}: {flat:?}");
+        assert!(unfolded(&m), "{i}");
+        let inside = |u: &Vec2| u.min_element() >= -1e-5 && u.max_element() <= 1.0 + 1e-5;
+        assert!(m.uvs().iter().all(inside));
+        m.check().unwrap();
+    }
+}
+
+#[test]
+fn seams_stay_on_their_edges() {
+    let mut m = cube(2.0);
+    m.mark_seams([(0, 1), (0, 1), (900, 2)], true);
+    let edge = m.seams().iter().copied().next();
+    let Some(e) = edge else {
+        // Vertices 0 and 1 may not share an edge: take one that exists.
+        panic!("no edge between the first two vertices");
+    };
+    let (cut, _) = loop_cut(&m, e, 3, 0.0).unwrap();
+    assert_eq!(cut.seams().len(), 4);
+    assert!(cut
+        .seams()
+        .iter()
+        .all(|k| Topology::new(&cut).edge(*k).is_some()));
+    let round = catmull_clark(&m, 2, false).unwrap();
+    assert_eq!(round.seams().len(), 4);
+    let gone = delete_vertices(&m, &set([e.0]));
+    assert!(gone.seams().is_empty() || !gone.seams().contains(&e));
+    let mut two = cube(1.0);
+    two.append(&m, 0).unwrap();
+    assert_eq!(two.seams().iter().next(), Some(&(e.0 + 8, e.1 + 8)));
+}
+
+#[test]
+#[ignore = "a measurement"]
+fn unwrap_speed() {
+    for n in [32, 128, 360] {
+        let mut m = torus(1.0, 0.4, n * 2, n);
+        let t = std::time::Instant::now();
+        let flat = unwrap_seams(&mut m, 10, 0.01).unwrap();
+        println!("{} faces: {:?} {flat:?}", m.face_count(), t.elapsed());
     }
 }
 

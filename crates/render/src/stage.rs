@@ -74,7 +74,7 @@ impl Stage {
             if !o.rendered || !at.is_finite() {
                 continue;
             }
-            let mesh = &ev.get(o.id, data).mesh;
+            let mesh = &ev.get(scene, o.id, data).mesh;
             let corner_normals = mesh.corner_normals(data.smooth_angle.to_radians());
             let turn = Mat3::from_mat4(*at).inverse().transpose();
             let mirrored = at.determinant() < 0.0;

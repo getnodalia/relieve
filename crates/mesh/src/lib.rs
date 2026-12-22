@@ -7,13 +7,18 @@
 //! the operations can rely on them.
 
 mod bevel;
+mod boolean;
 mod deform;
 mod edit;
+mod exact;
+mod flatten;
 mod loops;
+mod map;
 mod mesh;
 pub mod modifier;
 mod primitives;
 mod select;
+mod sparse;
 mod subdivide;
 mod topology;
 mod triangulate;
@@ -23,12 +28,17 @@ mod uv;
 mod tests;
 
 pub use bevel::bevel_edges;
+pub use boolean::{boolean, BooleanKind};
 pub use deform::{displace, simple_deform, smooth_vertices, Axis, DeformKind};
 pub use edit::{
     bridge, delete_edges, delete_faces, delete_vertices, dissolve_edges, extrude_faces, fill,
     inset_faces, merge_at_centre, merge_by_distance, mirror_geometry, orient_outwards, solidify,
 };
+pub use flatten::{map_borders, unwrap_seams, Flat};
 pub use loops::{edge_loop, edge_ring, loop_cut};
+pub use map::{
+    join_map, map_corners, map_middle, map_pieces, map_transform, pack_map, whole_pieces,
+};
 pub use mesh::{edge_key, EdgeKey, Mesh, MeshError, MAX_CORNERS, MAX_VERTICES};
 pub use primitives::{
     circle, cone, cube, cylinder, grid, ico_sphere, monolith, plane, torus, uv_sphere,
@@ -37,3 +47,7 @@ pub use select::{grow, linked, shrink, SelectMode, Selection};
 pub use subdivide::{catmull_clark, subdivide_faces};
 pub use topology::{Edge, Topology};
 pub use uv::{unwrap_box, unwrap_charts, unwrap_planar, unwrap_sphere};
+#[cfg(test)]
+mod boolean_tests;
+#[cfg(test)]
+mod map_tests;

@@ -109,6 +109,7 @@ pub fn bevel_edges(
 
     let mut out = Mesh {
         positions: mesh.positions().to_vec(),
+        seams: mesh.seams().clone(),
         ..Mesh::default()
     };
     // Where a face's corner went, and the two ends of the strip of each cut edge at each vertex.
