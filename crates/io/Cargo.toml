@@ -1,0 +1,21 @@
+[package]
+name = "relieve-io"
+description = "Reads and writes OBJ, STL, PLY and glTF/GLB into Relieve scenes"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+glam.workspace = true
+serde_json.workspace = true
+relieve-mesh.workspace = true
+relieve-scene.workspace = true
+
+[dev-dependencies]
+image.workspace = true
+
+[lints]
+workspace = true

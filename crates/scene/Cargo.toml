@@ -1,0 +1,19 @@
+[package]
+name = "relieve-scene"
+description = "Relieve's scene: objects, materials, lights, cameras, modifier stacks and the .relieve file"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+glam.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+image.workspace = true
+relieve-mesh.workspace = true
+
+[lints]
+workspace = true

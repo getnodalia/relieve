@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! A Relieve scene: objects in a tree, their meshes with modifiers, materials and pictures,
+//! lights, cameras, the world around them, and the `.relieve` file.
+//!
+//! Space is right-handed with Z up, in metres. Cameras and lights look along their own -Z, with
+//! +Y up. Colours are linear light with the primaries of sRGB.
+
+mod eval;
+mod file;
+mod material;
+mod object;
+mod scene;
+
+pub use eval::{Evaluated, Evaluator};
+pub use file::{from_bytes, load, save, to_bytes, write_atomic, FileError, EXTENSION};
+pub use material::{AlphaMode, Image, ImageId, Material, MaterialId, Pixels, Texture, Wrap};
+pub use object::{
+    Camera, CameraKind, Light, LightKind, MeshData, Object, ObjectId, ObjectKind, Transform,
+};
+pub use scene::{RenderSettings, Scene, SceneError, ToneMap, World, WorldKind, MAX_OBJECTS};
+
+#[cfg(test)]
+mod tests;

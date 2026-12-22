@@ -1,0 +1,19 @@
+[package]
+name = "relieve-render"
+description = "Relieve's path tracer: BVH, physically based materials, lights and sky, on the CPU"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+glam.workspace = true
+rayon.workspace = true
+image.workspace = true
+relieve-mesh.workspace = true
+relieve-scene.workspace = true
+
+[lints]
+workspace = true

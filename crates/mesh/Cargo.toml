@@ -1,0 +1,16 @@
+[package]
+name = "relieve-mesh"
+description = "Polygon meshes: topology, normals, primitives, editing operations and modifiers. No I/O, no UI"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+glam.workspace = true
+serde.workspace = true
+
+[lints]
+workspace = true

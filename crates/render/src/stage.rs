@@ -1,0 +1,394 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! A scene made ready for rendering.
+
+use crate::bvh::{Bvh, Hit, Ray, Tri};
+use crate::lights::Lights;
+use glam::{Mat3, Vec2, Vec3};
+use rayon::prelude::*;
+use relieve_scene::{
+    AlphaMode, Evaluator, Material, ObjectKind, Pixels, Scene, Texture, World, Wrap,
+};
+use std::collections::HashMap;
+
+/// What a triangle needs once it is hit.
+pub(crate) struct Face {
+    pub normals: [Vec3; 3],
+    pub uvs: [Vec2; 3],
+    pub material: u32,
+    pub smooth: bool,
+    /// Its place among the lights, if it glows.
+    pub light: Option<u32>,
+}
+
+/// A scene made ready: only what pictures show, all in the world.
+pub struct Stage {
+    pub(crate) tris: Vec<Tri>,
+    pub(crate) faces: Vec<Face>,
+    pub(crate) bvh: Bvh,
+    pub(crate) materials: Vec<Material>,
+    pictures: HashMap<u32, Pixels>,
+    pub(crate) lights: Lights,
+    pub(crate) world: World,
+    pub(crate) transparent: bool,
+    /// Pictures that could not be read, and why.
+    pub warnings: Vec<String>,
+    linear: [f32; 256],
+}
+
+/// A surface where a ray meets it.
+pub(crate) struct Surface {
+    pub at: Vec3,
+    /// Lifted off the flat triangle to where its smooth shape would be, for rays that leave.
+    pub raised: Vec3,
+    /// Of the flat triangle, towards the ray.
+    pub flat: Vec3,
+    /// For shading, towards the ray.
+    pub normal: Vec3,
+    /// Whether the ray came from the side the face looks to.
+    pub front: bool,
+    pub color: Vec3,
+    pub metallic: f32,
+    pub roughness: f32,
+    pub transmission: f32,
+    pub ior: f32,
+    pub emission: Vec3,
+    pub light: Option<u32>,
+}
+
+impl Stage {
+    /// Makes a scene ready.
+    pub fn new(scene: &Scene) -> Stage {
+        let places = scene.matrices();
+        let mut ev = Evaluator::default();
+        let mut materials = vec![Material::default()];
+        let mut slots: HashMap<u32, u32> = HashMap::new();
+        for m in &scene.materials {
+            slots.insert(m.id, materials.len() as u32);
+            materials.push(m.clone());
+        }
+        let (mut tris, mut faces) = (Vec::new(), Vec::new());
+        for o in &scene.objects {
+            let (Some(data), Some(at)) = (o.mesh(), places.get(&o.id)) else {
+                continue;
+            };
+            if !o.rendered || !at.is_finite() {
+                continue;
+            }
+            let mesh = &ev.get(o.id, data).mesh;
+            let corner_normals = mesh.corner_normals(data.smooth_angle.to_radians());
+            let turn = Mat3::from_mat4(*at).inverse().transpose();
+            let mirrored = at.determinant() < 0.0;
+            for f in 0..mesh.face_count() {
+                let r = mesh.range(f);
+                let material = data
+                    .slot(mesh.material(f))
+                    .and_then(|m| slots.get(&m).copied())
+                    .unwrap_or(0);
+                mesh.triangles_of(f, |mut t| {
+                    if mirrored {
+                        t.swap(1, 2);
+                    }
+                    let c = t.map(|i| r.start + i);
+                    let [a, b, d] = c
+                        .map(|c| at.transform_point3(mesh.positions()[mesh.corners()[c] as usize]));
+                    let tri = Tri {
+                        a,
+                        ab: b - a,
+                        ac: d - a,
+                    };
+                    let n = tri.ab.cross(tri.ac);
+                    if !n.is_finite() || n == Vec3::ZERO {
+                        return;
+                    }
+                    let flat = n.normalize_or(Vec3::Z);
+                    let normals = c.map(|c| {
+                        let n = corner_normals.get(c).copied().unwrap_or_default();
+                        let n = (turn * n).normalize_or(flat);
+                        if n.is_finite() {
+                            n
+                        } else {
+                            flat
+                        }
+                    });
+                    tris.push(tri);
+                    faces.push(Face {
+                        smooth: normals.iter().any(|n| n.dot(flat) < 0.99999),
+                        normals,
+                        uvs: c.map(|c| mesh.uvs().get(c).copied().unwrap_or_default()),
+                        material,
+                        light: None,
+                    });
+                });
+            }
+        }
+        let wanted: Vec<_> = scene
+            .images
+            .iter()
+            .filter(|i| {
+                materials
+                    .iter()
+                    .flat_map(|m| m.textures())
+                    .any(|t| t.image == i.id)
+            })
+            .collect();
+        let read: Vec<_> = wanted.par_iter().map(|i| (i.id, i.decode())).collect();
+        let mut pictures = HashMap::new();
+        let mut warnings = Vec::new();
+        for (id, r) in read {
+            match r {
+                Ok(p) => {
+                    pictures.insert(id, p);
+                }
+                Err(e) => warnings.push(e),
+            }
+        }
+        let mut linear = [0.0; 256];
+        for (i, l) in linear.iter_mut().enumerate() {
+            let v = i as f32 / 255.0;
+            *l = if v <= 0.04045 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            };
+        }
+        let bvh = Bvh::new(&tris);
+        let mut stage = Stage {
+            tris,
+            faces,
+            bvh,
+            materials,
+            pictures,
+            lights: Lights::default(),
+            world: scene.world,
+            transparent: scene.render.transparent,
+            warnings,
+            linear,
+        };
+        let mut lights = Lights::default();
+        let size = scene
+            .bounds()
+            .map_or(1.0, |(lo, hi)| (hi - lo).length().max(1e-3) * 0.5);
+        for o in &scene.objects {
+            if let (ObjectKind::Light(l), Some(at), true) = (&o.kind, places.get(&o.id), o.rendered)
+            {
+                lights.add(l, *at, size);
+            }
+        }
+        for i in 0..stage.faces.len() {
+            let m = &stage.materials[stage.faces[i].material as usize];
+            let e = m.emission * m.emission_strength;
+            if e == Vec3::ZERO {
+                continue;
+            }
+            // The mean of a few points is enough to share the light samples out.
+            let mean = match m.emission_texture {
+                None => e,
+                Some(t) => {
+                    let uv = stage.faces[i].uvs;
+                    let mid = (uv[0] + uv[1] + uv[2]) / 3.0;
+                    let sum: Vec3 = uv
+                        .iter()
+                        .map(|u| stage.color(&t, u.lerp(mid, 0.4)).truncate())
+                        .sum();
+                    e * (sum + stage.color(&t, mid).truncate()) * 0.25
+                }
+            };
+            stage.faces[i].light = lights.add_face(&stage.tris[i], i as u32, mean, m.double_sided);
+        }
+        lights.finish();
+        stage.lights = lights;
+        stage
+    }
+
+    /// How many triangles there are.
+    pub fn triangle_count(&self) -> usize {
+        self.tris.len()
+    }
+
+    /// The picture at a place, between pixels, with colours made linear.
+    fn color(&self, t: &Texture, uv: Vec2) -> glam::Vec4 {
+        self.pick(t, uv, |p| {
+            glam::Vec4::new(
+                self.linear[p[0] as usize],
+                self.linear[p[1] as usize],
+                self.linear[p[2] as usize],
+                p[3] as f32 / 255.0,
+            )
+        })
+    }
+
+    /// The picture at a place as plain numbers.
+    fn data(&self, t: &Texture, uv: Vec2) -> glam::Vec4 {
+        self.pick(t, uv, |p| {
+            glam::Vec4::from_array(p.map(|v| v as f32 / 255.0))
+        })
+    }
+
+    fn pick(&self, t: &Texture, uv: Vec2, read: impl Fn([u8; 4]) -> glam::Vec4) -> glam::Vec4 {
+        let Some(p) = self.pictures.get(&t.image) else {
+            return glam::Vec4::ONE;
+        };
+        let q = t.place(uv);
+        let (w, h) = (p.width as i64, p.height as i64);
+        if !q.is_finite() || w == 0 || h == 0 {
+            return glam::Vec4::ONE;
+        }
+        let wrap = |i: i64, n: i64, how: Wrap| match how {
+            Wrap::Repeat => i.rem_euclid(n),
+            Wrap::Clamp => i.clamp(0, n - 1),
+            Wrap::Mirror => {
+                let k = i.rem_euclid(2 * n);
+                if k < n {
+                    k
+                } else {
+                    2 * n - 1 - k
+                }
+            }
+        };
+        let at = |x: i64, y: i64| {
+            let (x, y) = (wrap(x, w, t.wrap[0]), wrap(y, h, t.wrap[1]));
+            // The first row of the picture is its top.
+            let i = ((h - 1 - y) * w + x) as usize * 4;
+            read([p.rgba[i], p.rgba[i + 1], p.rgba[i + 2], p.rgba[i + 3]])
+        };
+        // Far enough out to be lost in rounding, and no farther than whole numbers go.
+        let q = q.clamp(Vec2::splat(-1e6), Vec2::splat(1e6));
+        let (x, y) = (q.x * w as f32, q.y * h as f32);
+        if t.nearest {
+            return at(x.floor() as i64, y.floor() as i64);
+        }
+        let (x, y) = (x - 0.5, y - 0.5);
+        let (i, j) = (x.floor(), y.floor());
+        let (fx, fy) = (x - i, y - j);
+        let (i, j) = (i as i64, j as i64);
+        at(i, j)
+            .lerp(at(i + 1, j), fx)
+            .lerp(at(i, j + 1).lerp(at(i + 1, j + 1), fx), fy)
+    }
+
+    /// How much of the surface is there where the ray hits it.
+    pub(crate) fn cover(&self, h: &Hit) -> f32 {
+        let f = &self.faces[h.tri as usize];
+        let m = &self.materials[f.material as usize];
+        if m.alpha_mode == AlphaMode::Opaque {
+            return 1.0;
+        }
+        let mut a = m.alpha;
+        if let Some(t) = &m.base_texture {
+            a *= self.data(t, uv_at(f, h)).w;
+        }
+        match m.alpha_mode {
+            AlphaMode::Mask(cut) => {
+                if a >= cut {
+                    1.0
+                } else {
+                    0.0
+                }
+            }
+            _ => a,
+        }
+    }
+
+    /// Whether no surface lets light through because of its alpha.
+    pub(crate) fn is_opaque(&self, tri: u32) -> bool {
+        let f = &self.faces[tri as usize];
+        self.materials[f.material as usize].alpha_mode == AlphaMode::Opaque
+    }
+
+    /// The light a glowing face gives off at a point of it.
+    pub(crate) fn glow(&self, tri: u32, u: f32, v: f32) -> Vec3 {
+        let f = &self.faces[tri as usize];
+        let m = &self.materials[f.material as usize];
+        let e = m.emission * m.emission_strength;
+        match &m.emission_texture {
+            Some(t) if e != Vec3::ZERO => {
+                let h = Hit { t: 0.0, tri, u, v };
+                e * self.color(t, uv_at(f, &h)).truncate()
+            }
+            _ => e,
+        }
+    }
+
+    /// Everything about the surface where the ray meets it.
+    pub(crate) fn surface(&self, ray: &Ray, h: &Hit) -> Surface {
+        let i = h.tri as usize;
+        let (t, f) = (&self.tris[i], &self.faces[i]);
+        let m = &self.materials[f.material as usize];
+        let weights = [1.0 - h.u - h.v, h.u, h.v];
+        let at = t.a + t.ab * h.u + t.ac * h.v;
+        let flat = t.ab.cross(t.ac).normalize_or(Vec3::Z);
+        let front = ray.dir.dot(flat) < 0.0;
+        let side = if front { 1.0 } else { -1.0 };
+        let flat = flat * side;
+        let uv = uv_at(f, h);
+        let mut normal = flat;
+        let mut raised = at;
+        if f.smooth {
+            normal = ((f.normals[0] * weights[0]
+                + f.normals[1] * weights[1]
+                + f.normals[2] * weights[2])
+                * side)
+                .normalize_or(flat);
+            // Hanika, “Hacking the Shadow Terminator”, 2021.
+            let corners = [t.a, t.a + t.ab, t.a + t.ac];
+            let mut up = Vec3::ZERO;
+            for k in 0..3 {
+                let n = f.normals[k] * side;
+                up -= n * (at - corners[k]).dot(n).min(0.0) * weights[k];
+            }
+            raised = at + up;
+        }
+        if let Some(tex) = m.normal_texture.filter(|_| m.normal_strength > 0.0) {
+            let (d1, d2) = (f.uvs[1] - f.uvs[0], f.uvs[2] - f.uvs[0]);
+            let det = d1.perp_dot(d2);
+            if det.abs() > 1e-12 {
+                let right = (t.ab * d2.y - t.ac * d1.y) / det;
+                let up = (t.ac * d1.x - t.ab * d2.x) / det;
+                let right = (right - normal * right.dot(normal)).normalize_or_zero();
+                let hand = normal.cross(right).dot(up).signum();
+                let up = normal.cross(right) * hand;
+                let n = self.data(&tex, uv).truncate() * 2.0 - 1.0;
+                let k = m.normal_strength;
+                normal = (right * n.x * k + up * n.y * k + normal * n.z.max(0.01) * side.abs())
+                    .normalize_or(normal);
+            }
+        }
+        // A bump may lean away from the eye; one that did would be black.
+        let lean = normal.dot(-ray.dir);
+        if lean < 0.01 {
+            normal = (normal - ray.dir * (0.01 - lean)).normalize_or(flat);
+        }
+        let mut color = m.base_color;
+        if let Some(t) = &m.base_texture {
+            color *= self.color(t, uv).truncate();
+        }
+        let (mut metallic, mut roughness) = (m.metallic, m.roughness);
+        if let Some(t) = &m.rough_metal_texture {
+            let d = self.data(t, uv);
+            roughness *= d.y;
+            metallic *= d.z;
+        }
+        Surface {
+            at,
+            raised,
+            flat,
+            normal,
+            front,
+            color,
+            metallic,
+            roughness,
+            transmission: m.transmission,
+            ior: m.ior.max(1.0001),
+            emission: if front || m.double_sided {
+                self.glow(h.tri, h.u, h.v)
+            } else {
+                Vec3::ZERO
+            },
+            light: f.light,
+        }
+    }
+}
+
+fn uv_at(f: &Face, h: &Hit) -> Vec2 {
+    f.uvs[0] * (1.0 - h.u - h.v) + f.uvs[1] * h.u + f.uvs[2] * h.v
+}

@@ -1,0 +1,50 @@
+[workspace]
+resolver = "2"
+members = ["crates/mesh", "crates/scene", "crates/io", "crates/render"]
+
+[workspace.package]
+version = "0.1.0-dev"
+edition = "2021"
+rust-version = "1.92"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/getnodalia/relieve"
+
+[workspace.dependencies]
+glam = { version = "0.30", features = ["serde", "bytemuck"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rayon = "1"
+bytemuck = { version = "1", features = ["derive"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "exr"] }
+relieve-mesh = { path = "crates/mesh" }
+relieve-scene = { path = "crates/scene" }
+relieve-io = { path = "crates/io" }
+relieve-render = { path = "crates/render" }
+relieve-engine = { path = "crates/engine" }
+relieve-viewport = { path = "crates/viewport" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+unreachable = "deny"
+# Meshes are parallel flat arrays; walking them by index reads better.
+needless_range_loop = "allow"
+too_many_arguments = "allow"
+
+[profile.dev]
+debug = "line-tables-only"
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+
