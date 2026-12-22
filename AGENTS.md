@@ -14,7 +14,7 @@ egui/eframe with `nodalia-theme`; no web view. App ID `dev.danielmiguelt.Relieve
 `#96612F`. `README.md` says what runs today and `ROADMAP.md` what does not exist yet; planned
 features are never described as existing.
 
-## Layers
+## Architecture
 
 mesh, scene, io and render, engine, viewport, then the two apps. A crate depends only on crates
 below it, and only the window uses egui, eframe, winit or rfd (`cargo xtask layers`). Anything the
@@ -44,6 +44,11 @@ cargo xtask ci     # fmt, clippy -D warnings, tests, layers, assets
   and About; light or dark is chosen only in Preferences. Missing pieces go to nodalia-design.
 - UI changes come with light and dark screenshots of the running app.
 - Conventional commits. `main` changes only through pull requests.
+
+## Release
+
+Nothing is released yet and there are no release workflows (`NODALIA_MIGRATION.md`). Versions are
+SemVer in `[workspace.package]`; `main` carries a `-dev` version.
 
 ## Scene conventions
 
