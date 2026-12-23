@@ -339,7 +339,7 @@ fn read_materials(
 fn mean_of(scene: &Scene, t: &Texture) -> Option<(f32, f32)> {
     let p = scene.image(t.image)?.decode().ok()?;
     let n = (p.rgba.len() / 4).max(1) as f64 * 255.0;
-    let (g, b) = (p.rgba.chunks_exact(4)).fold((0u64, 0u64), |(g, b), c| {
+    let (g, b) = (p.rgba.as_chunks::<4>().0.iter()).fold((0u64, 0u64), |(g, b), c| {
         (g + u64::from(c[1]), b + u64::from(c[2]))
     });
     Some(((g as f64 / n) as f32, (b as f64 / n) as f32))
