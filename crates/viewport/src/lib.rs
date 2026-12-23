@@ -14,7 +14,9 @@ mod sky;
 pub use eye::{Eye, Side, View};
 pub use marks::{Capsule, Marks};
 pub use paint::{Cage, Colors, Order, Painter, Shading};
-pub use pick::{object_at, objects_in, part_at, parts_in, spot_at, Part, Snap, Spot, Under};
+pub use pick::{
+    object_at, objects_in, part_at, parts_in, spot_at, Part, Snap, Spot, Surface, Touch, Under,
+};
 pub use wgpu;
 
 #[cfg(test)]

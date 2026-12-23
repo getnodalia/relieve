@@ -129,7 +129,13 @@ fn seen(p: Point, v: vec3f) -> vec3f {
         n = flat_n;
     }
     n = normalize(n);
-    return select(n, -n, dot(n, v) < 0.0);
+    let facing = dot(n, v);
+    // At the rim of a round shape a smooth normal can point a little away. Turned round it would
+    // be lit from behind, and show as dark specks.
+    if facing < 0.0 && facing > -0.25 {
+        return normalize(n - v * facing);
+    }
+    return select(n, -n, facing < 0.0);
 }
 
 // Clay under two lamps that go with the eye, to judge a shape by.

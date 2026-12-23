@@ -120,6 +120,11 @@ impl ViewState {
         Vec2::new(self.rect.width().max(1.0), self.rect.height().max(1.0))
     }
 
+    /// The press that is down has done what it had to, and does nothing else.
+    pub fn end_press(&mut self) {
+        self.spent = true;
+    }
+
     pub fn samples(&self) -> Option<(u32, u32)> {
         let l = self.live.as_ref()?;
         Some((l.job.passes(), l.job.samples))
@@ -413,7 +418,8 @@ impl App {
     }
 
     fn handles(&self) -> Option<(Tool, Vec3, f32)> {
-        if matches!(self.tool, Tool::Select | Tool::Measure)
+        if self.brush.open
+            || matches!(self.tool, Tool::Select | Tool::Measure)
             || self.gesture.is_some()
             || !self.settings.gizmo
         {
@@ -714,6 +720,11 @@ impl App {
         match self.view.press {
             Some(Press::Pan) => ui.ctx().set_cursor_icon(CursorIcon::Grabbing),
             Some(Press::Box(_)) => ui.ctx().set_cursor_icon(CursorIcon::Crosshair),
+            None if self.brush.open && r.hovered() => {
+                if let Some(c) = self.brush_cursor() {
+                    ui.ctx().set_cursor_icon(c);
+                }
+            }
             None if self.tool == Tool::Measure && r.hovered() => {
                 ui.ctx().set_cursor_icon(CursorIcon::Crosshair);
             }
@@ -788,7 +799,11 @@ impl App {
             self.view.spent = ui.input(|i| i.pointer.any_down());
             return;
         }
-        let ruling = self.tool == Tool::Measure;
+        let brushing = self.brush.open && self.view.shade != Shade::Rendered;
+        if brushing && self.view.press.is_none() && self.sculpt(ui, view, r) {
+            return;
+        }
+        let ruling = !self.brush.open && self.tool == Tool::Measure;
         if ruling && !mods.alt {
             self.rule(ui, view, r);
         }
@@ -813,7 +828,7 @@ impl App {
                     g.local = self.own_axes && h.lock != Lock::Free;
                 }
                 Some(Press::Handle)
-            } else if left && !ruling {
+            } else if left && !ruling && !brushing {
                 Some(Press::Box(p))
             } else {
                 None
@@ -851,7 +866,7 @@ impl App {
                 }
             }
         }
-        if ruling {
+        if ruling || self.brush.open {
             return;
         }
         if r.clicked() {
@@ -1207,6 +1222,7 @@ impl App {
         }
         self.draw_handles(ui, look, rect, view, over);
         self.draw_ruler(ui, look, rect, view);
+        self.draw_brush(ui, look, rect, view);
         if let Some(g) = &self.gesture {
             let axes = theme::axes(self.view_dark(ui.ctx()));
             let far = view.scale_at(g.pivot) * 4000.0;
@@ -1331,6 +1347,7 @@ impl App {
             );
             return;
         }
+        self.brush_says(ui, look, rect, view);
         if let Some(text) = self.ruler_says(self.session.scene().units) {
             let mid = pos2(rect.center().x, rect.bottom() - 26.0);
             pill(ui, look, mid, &text, false);
@@ -1379,40 +1396,11 @@ impl App {
         );
         let ui = &mut ui;
         ui.spacing_mut().item_spacing.x = 4.0;
-        let editing = matches!(self.session.mode(), Mode::Edit(_));
-        let modes = [tr("Object"), tr("Edit")];
-        let list: Vec<(&str, &str)> = modes.iter().map(|m| ("", m.as_str())).collect();
-        if w::choices(ui, look, &list, usize::from(editing)).is_some() {
-            self.run("mode.toggle", &Value::Null);
-        }
-        // What there is no room for is in the menus, and has keys. The shades count most.
         const SHADES: f32 = 4.0 * 30.0 + 4.0;
-        if editing && ui.available_width() > SHADES + 106.0 {
-            let names = ["select.vertexMode", "select.edgeMode", "select.faceMode"];
-            let says = names.map(menu::named);
-            let list = [
-                ("point", says[0].as_str()),
-                ("line", says[1].as_str()),
-                ("surface", says[2].as_str()),
-            ];
-            let on = self.session.select_mode() as usize;
-            if let Some(i) = w::choices(ui, look, &list, on) {
-                self.run(names[i.min(2)], &Value::Null);
-            }
-        }
-        let wide = ui.available_width() > 330.0;
-        if wide {
-            let words = [tr("World"), tr("Own")];
-            let list: Vec<(&str, &str)> = words.iter().map(|m| ("", m.as_str())).collect();
-            if let Some(i) = w::choices(ui, look, &list, usize::from(self.own_axes)) {
-                self.own_axes = i == 1;
-            }
-            if editing {
-                let says = tr("Proportional editing (O)");
-                if w::tool(ui, look, "array-polar", &says, self.near_on, w::TALL).clicked() {
-                    self.near_on = !self.near_on;
-                }
-            }
+        if self.brush.open {
+            self.brush_head(ui, look, SHADES);
+        } else {
+            self.mode_head(ui, look, SHADES);
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             // They may take the gap before them.
@@ -1443,6 +1431,44 @@ impl App {
                 }
             }
         });
+    }
+
+    /// What is worked on and what is selected. `room` is kept for the shades.
+    fn mode_head(&mut self, ui: &mut Ui, look: &Look, room: f32) {
+        let editing = matches!(self.session.mode(), Mode::Edit(_));
+        let modes = [tr("Object"), tr("Edit")];
+        let list: Vec<(&str, &str)> = modes.iter().map(|m| ("", m.as_str())).collect();
+        if w::choices(ui, look, &list, usize::from(editing)).is_some() {
+            self.run("mode.toggle", &Value::Null);
+        }
+        // What there is no room for is in the menus, and has keys. The shades count most.
+        if editing && ui.available_width() > room + 106.0 {
+            let names = ["select.vertexMode", "select.edgeMode", "select.faceMode"];
+            let says = names.map(menu::named);
+            let list = [
+                ("point", says[0].as_str()),
+                ("line", says[1].as_str()),
+                ("surface", says[2].as_str()),
+            ];
+            let on = self.session.select_mode() as usize;
+            if let Some(i) = w::choices(ui, look, &list, on) {
+                self.run(names[i.min(2)], &Value::Null);
+            }
+        }
+        let wide = ui.available_width() > 330.0;
+        if wide {
+            let words = [tr("World"), tr("Own")];
+            let list: Vec<(&str, &str)> = words.iter().map(|m| ("", m.as_str())).collect();
+            if let Some(i) = w::choices(ui, look, &list, usize::from(self.own_axes)) {
+                self.own_axes = i == 1;
+            }
+            if editing {
+                let says = tr("Proportional editing (O)");
+                if w::tool(ui, look, "array-polar", &says, self.near_on, w::TALL).clicked() {
+                    self.near_on = !self.near_on;
+                }
+            }
+        }
     }
 
     /// The settings of what was just done, to change them.

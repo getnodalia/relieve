@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The window: its state, what goes where, and how keys, menus and buttons become commands.
 
+use crate::brush::Brushes;
 use crate::chrome;
 use crate::control::Control;
 use crate::dialogs::{Dialog, Render};
@@ -60,11 +61,19 @@ const TOOLS: [(Tool, &str, &str); 5] = [
 ];
 
 /// How the window is arranged for a kind of work.
-const WORK: [&str; 4] = ["Modelling", "Textures", "Materials", "Rendering"];
+const WORK: [&str; 5] = [
+    "Modelling",
+    "Sculpting",
+    "Textures",
+    "Materials",
+    "Rendering",
+];
+/// The one with the brushes.
+const CLAY: usize = 1;
 /// The one with the texture map open.
-const MAPS: usize = 1;
+const MAPS: usize = 2;
 /// The one with the nodes open.
-pub const LOOKS: usize = 2;
+pub const LOOKS: usize = 3;
 
 /// What goes on once the scene that is open can go.
 #[derive(Clone, Debug, PartialEq)]
@@ -96,6 +105,7 @@ pub struct App {
     pub view: ViewState,
     pub map: MapView,
     pub graph: GraphView,
+    pub brush: Brushes,
     pub settings: Settings,
     pub folder: Option<PathBuf>,
     pub tool: Tool,
@@ -212,6 +222,7 @@ impl App {
             updates: Updates::new(ctx, look),
             map: MapView::default(),
             graph: GraphView::default(),
+            brush: Brushes::default(),
             split: 0.5,
             level: 0.45,
             work: 0,
@@ -355,6 +366,10 @@ impl App {
         self.settle();
         if self.map_takes(id) || self.graph_takes(id) {
             return;
+        }
+        // Its parts are not for the brushes.
+        if id == "mode.toggle" && self.brush.open {
+            self.arrange(0);
         }
         let ctx = self.ctx.clone();
         if let Some(kind) = gesture_of(id) {
@@ -835,6 +850,11 @@ impl App {
                         self.tab = t.0;
                     }
                 }
+                "brush" => self.brush.on = (number()? as usize).min(7),
+                "brushSize" => {
+                    self.brush.size = number()?;
+                    self.brush.resize(1.0);
+                }
                 "yaw" => self.view.eye.yaw = number()?.to_radians(),
                 "pitch" => self.view.eye.pitch = number()?.to_radians().clamp(-1.57, 1.57),
                 "distance" => self.view.eye.distance = number()?.clamp(1e-3, 1e5),
@@ -861,12 +881,23 @@ impl App {
         self.map_end(false);
         self.map.open = false;
         self.graph.open = false;
+        self.brush_end(false);
+        self.brush.open = false;
         let camera = self.session.scene().camera.is_some();
         match work {
             0 => {
                 self.view.shade = Shade::Solid;
                 self.view.by_camera = false;
                 self.tab = Tab::Object;
+            }
+            CLAY => {
+                self.finish(false);
+                if matches!(self.session.mode(), Mode::Edit(_)) {
+                    self.run("mode.toggle", &Value::Null);
+                }
+                self.view.shade = Shade::Solid;
+                self.view.by_camera = false;
+                self.brush.open = true;
             }
             MAPS => {
                 self.view.shade = Shade::Material;
@@ -900,6 +931,9 @@ impl App {
         if self.map.is_working() {
             return self.map_keys(ctx);
         }
+        if self.brush.is_working() {
+            return self.brush_keys(ctx);
+        }
         let typing = ctx.egui_wants_keyboard_input();
         let events = ctx.input(|i| i.events.clone());
         for e in events {
@@ -910,7 +944,9 @@ impl App {
                     repeat,
                     modifiers,
                     ..
-                } if !repeat || key == Key::Z => (key, modifiers),
+                } if !repeat || matches!(key, Key::Z | Key::OpenBracket | Key::CloseBracket) => {
+                    (key, modifiers)
+                }
                 // The system takes these keys for the clipboard.
                 Event::Cut => (Key::X, Modifiers::COMMAND),
                 _ => continue,
@@ -922,6 +958,11 @@ impl App {
             }
             if key == Key::Escape && self.tool == Tool::Measure {
                 self.view.ruler.points.clear();
+                continue;
+            }
+            if self.brush.open && matches!(key, Key::OpenBracket | Key::CloseBracket) {
+                let more = key == Key::CloseBracket;
+                self.brush.resize(if more { 1.15 } else { 1.0 / 1.15 });
                 continue;
             }
             if let Some(id) = self.id_for(key, mods) {
@@ -1162,6 +1203,17 @@ impl App {
                     self.arrange(i);
                 }
             }
+        } else if used + 170.0 < right {
+            // In a small window, a list of them.
+            let one = Rect::from_min_size(pos2(used + 12.0, mid.top()), vec2(150.0, BAR));
+            let mut list = ui.new_child(
+                UiBuilder::new()
+                    .max_rect(one)
+                    .layout(Layout::left_to_right(Align::Center)),
+            );
+            if let Some(i) = w::pick(&mut list, look, "work", &names, self.work) {
+                self.arrange(i);
+            }
         }
         let mut end = ui.new_child(
             UiBuilder::new()
@@ -1348,6 +1400,9 @@ impl App {
         ui.set_clip_rect(rail);
         let ui = &mut ui;
         ui.spacing_mut().item_spacing.y = 4.0;
+        if self.brush.open {
+            return self.brush_rail(ui, look);
+        }
         for (t, says, icon) in TOOLS {
             if w::tool(ui, look, icon, &tr(says), self.tool == t, 34.0).clicked() {
                 self.tool = t;
@@ -1405,6 +1460,8 @@ impl App {
             tr("Click to keep it, Esc to leave it as it was. X and Y for a direction, or type an amount.")
         } else if self.gesture.is_some() {
             tr("Click to keep it, Esc to leave it as it was. X, Y and Z for an axis, or type an amount.")
+        } else if self.brush.open {
+            tr("Drag to sculpt. Shift smooths, Ctrl does the opposite, [ and ] change the size. Alt turns the view.")
         } else if self.map.open && matches!(self.session.mode(), Mode::Edit(_)) {
             tr("Over the map: drag a piece to move it, G moves, R turns, S scales, P pins. U unwraps again.")
         } else if self.graph.open && self.pointer().is_some_and(|p| self.graph.rect.contains(p)) {

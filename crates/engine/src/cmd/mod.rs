@@ -8,10 +8,12 @@ mod modifiers;
 mod nodes;
 mod object;
 mod parts;
+mod sculpt;
 mod select;
 mod transform;
 
 pub use file::write_out;
+pub(crate) use sculpt::Live;
 
 use crate::params::Params;
 use crate::{Done, Session};
@@ -139,13 +141,14 @@ const fn pick(
     c
 }
 
-const LISTS: [&[Command]; 9] = [
+const LISTS: [&[Command]; 10] = [
     file::LIST,
     select::LIST,
     transform::LIST,
     object::LIST,
     modifiers::LIST,
     parts::LIST,
+    sculpt::LIST,
     map::LIST,
     look::LIST,
     nodes::LIST,

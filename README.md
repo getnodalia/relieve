@@ -46,6 +46,9 @@ no account and no cloud. It is at an early stage: see [what is missing](#not-yet
 - **Nodes.** Materials that make their own patterns out of nineteen kinds of nodes, with a picture
   of what each one gives, and twelve ready to use: wood, marble, bricks, rust, leather and more.
   Files for other programs get pictures of what the nodes make.
+- **Sculpting.** Eight brushes that follow the surface (draw, clay, inflate, smooth, flatten, pinch,
+  crease and grab), mirrored on the sides you choose, and any mesh made again with even faces to
+  sculpt on.
 - **Real sizes.** Scenes in millimetres, centimetres, metres, inches or feet, a ruler in the view,
   and the area, volume, lengths and angles of what is selected.
 - **Views.** A GPU view (solid, material preview) and a path tracer on the CPU for the rendered view
@@ -62,9 +65,11 @@ no account and no cloud. It is at an early stage: see [what is missing](#not-yet
 
 ![Relieve in the dark theme: a marble vase, a red jar and a copper bowl on a round wooden board, and below them the nodes that make the wood](docs/images/relieve-nodes-dark.png)
 
+![Relieve in the light theme: a pumpkin being sculpted, with the brushes on the left and the round brush lying on its skin](docs/images/relieve-sculpt-light.png)
+
 ## Not yet
 
-Sculpting, rigging and animation, simulations, USD and FBX. See
+Rigging and animation, simulations, USD and FBX. See
 [`ROADMAP.md`](ROADMAP.md) and the [parity matrix](docs/parity.md).
 
 ## Download

@@ -118,6 +118,15 @@ fn the_nearest_object_is_picked() {
         assert_eq!(s.object(hit.id).unwrap().name, "Near");
         assert!((hit.at.y + 4.0).abs() < 1e-3, "{}", hit.at);
         assert!(object_at(&s, &mut ev, &v, &marks, Vec2::ONE).is_none());
+        // One surface alone, though another is in front of it.
+        for o in &s.objects.clone() {
+            let far = o.name == "Far";
+            let on = Surface::new(&s, &mut ev, o.id).unwrap();
+            let t = on.touch(&v, SIZE * 0.5).unwrap();
+            assert_eq!((t.at.y + 4.0).abs() > 1e-3, far, "{}", t.at);
+            assert!(t.normal.abs_diff_eq(-Vec3::Y, 1e-5));
+            assert!(on.touch(&v, Vec2::ONE).is_none());
+        }
         let both = objects_in(&s, &mut ev, &v, &marks, Vec2::ZERO, SIZE);
         assert_eq!(both.len(), 2);
     }

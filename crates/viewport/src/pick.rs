@@ -7,6 +7,7 @@ use glam::{Mat4, Vec2, Vec3};
 use relieve_mesh::{EdgeKey, Mesh, SelectMode, Topology};
 use relieve_scene::{Evaluator, ObjectId, Scene};
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 /// An object under the pointer.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -29,19 +30,35 @@ pub enum Part {
 /// Where the ray from `o` along `d` first meets the mesh, in both sides of its faces: how far, in
 /// lengths of `d`, and on which face.
 fn meet(mesh: &Mesh, o: Vec3, d: Vec3) -> Option<(f32, u32)> {
-    let (lo, hi) = mesh.bounds()?;
-    // Against the box first. A little larger, so that flat things have a thickness.
+    let mut best = None;
+    // Against the box first.
+    if crosses(mesh.bounds()?, o, d) {
+        closest(mesh, 0..mesh.face_count(), o, d, &mut best);
+    }
+    best
+}
+
+/// Whether the line of a ray crosses a box.
+fn crosses((lo, hi): (Vec3, Vec3), o: Vec3, d: Vec3) -> bool {
+    // A little larger, so that flat things have a thickness.
     let pad = (hi - lo).max_element() * 1e-4 + 1e-6;
     let (a, b) = ((lo - pad - o) / d, (hi + pad - o) / d);
     let near = a.min(b).max_element();
     let far = a.max(b).min_element();
     // A NaN, from a ray along a side, must not count as a miss.
-    if near > far {
-        return None;
-    }
+    near <= far || near.is_nan() || far.is_nan()
+}
+
+/// The nearest of some faces along a ray, if it is nearer than the best so far.
+fn closest(
+    mesh: &Mesh,
+    faces: std::ops::Range<usize>,
+    o: Vec3,
+    d: Vec3,
+    best: &mut Option<(f32, u32)>,
+) {
     let p = mesh.positions();
-    let mut best: Option<(f32, u32)> = None;
-    for f in 0..mesh.face_count() {
+    for f in faces {
         let face = mesh.face(f);
         mesh.triangles_of(f, |t| {
             let [a, b, c] = t.map(|i| p[face[i] as usize]);
@@ -57,11 +74,10 @@ fn meet(mesh: &Mesh, o: Vec3, d: Vec3) -> Option<(f32, u32)> {
             let v = d.dot(q) / det;
             let t = ac.dot(q) / det;
             if u >= 0.0 && v >= 0.0 && u + v <= 1.0 && best.is_none_or(|b| t < b.0) {
-                best = Some((t, f as u32));
+                *best = Some((t, f as u32));
             }
         });
     }
-    best
 }
 
 /// From the eye on: in a flat view the ray starts far behind it.
@@ -102,6 +118,69 @@ pub fn object_at(
         return best.1;
     }
     surface_at(scene, ev, view, at).map(|u| u.under)
+}
+
+/// A place on a surface, for a brush.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Touch {
+    /// Where, in the world.
+    pub at: Vec3,
+    /// The way the surface faces there, towards whoever looks.
+    pub normal: Vec3,
+}
+
+/// How many faces in a row share a box.
+const BLOCK: usize = 128;
+
+/// The surface of one object, to look for many points of it. Its faces are looked at by blocks:
+/// those that come one after another are mostly next to each other.
+pub struct Surface {
+    mesh: Arc<Mesh>,
+    place: Mat4,
+    boxes: Vec<(Vec3, Vec3)>,
+}
+
+impl Surface {
+    pub fn new(scene: &Scene, ev: &mut Evaluator, id: ObjectId) -> Option<Surface> {
+        let d = scene.object(id)?.mesh().filter(|_| scene.is_shown(id))?;
+        let place = *scene.matrices().get(&id)?;
+        let mesh = ev.get(scene, id, d).mesh.clone();
+        let p = mesh.positions();
+        let n = mesh.face_count();
+        let boxes = (0..n)
+            .step_by(BLOCK)
+            .map(|from| {
+                let corners = mesh.range(from).start..mesh.range((from + BLOCK).min(n) - 1).end;
+                let all = mesh.corners()[corners].iter().map(|v| p[*v as usize]);
+                all.fold((Vec3::INFINITY, Vec3::NEG_INFINITY), |(a, b), q| {
+                    (a.min(q), b.max(q))
+                })
+            })
+            .collect();
+        Some(Surface { mesh, place, boxes })
+    }
+
+    /// Where it is under a point, whatever is in front of it.
+    pub fn touch(&self, view: &View, at: Vec2) -> Option<Touch> {
+        let (from, along) = local(view, at, &self.place)?;
+        let mut best = None;
+        for (i, b) in self.boxes.iter().enumerate() {
+            if crosses(*b, from, along) {
+                let first = i * BLOCK;
+                let faces = first..(first + BLOCK).min(self.mesh.face_count());
+                closest(&self.mesh, faces, from, along, &mut best);
+            }
+        }
+        let (t, face) = best.filter(|h| h.0 > 0.0)?;
+        let normal = self.place.inverse().transpose();
+        let normal = normal.transform_vector3(self.mesh.face_normal(face as usize));
+        let normal = normal.normalize_or(-view.ahead());
+        let away = normal.dot(self.place.transform_vector3(along)) > 0.0;
+        Some(Touch {
+            at: self.place.transform_point3(from + along * t),
+            normal: if away { -normal } else { normal },
+        })
+    }
 }
 
 /// A surface under a point.

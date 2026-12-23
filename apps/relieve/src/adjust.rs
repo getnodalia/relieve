@@ -111,6 +111,7 @@ pub fn fields(last: &Last) -> Vec<Field> {
         "mesh.merge" if p.get("distance").is_some() => {
             vec![f("distance", "Distance", size(), json!(0.001))]
         }
+        "mesh.remesh" => vec![f("detail", "Detail", Count(2, 512), json!(96))],
         "mesh.smooth" => vec![
             f(
                 "factor",

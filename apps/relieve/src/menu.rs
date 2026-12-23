@@ -306,6 +306,7 @@ mod tests {
     fn icons_exist() {
         for source in [
             include_str!("app.rs"),
+            include_str!("brush.rs"),
             include_str!("map.rs"),
             include_str!("node_page.rs"),
             include_str!("properties.rs"),
@@ -315,7 +316,8 @@ mod tests {
                 assert!(nodalia_theme::icons::get(name).is_some(), "{name}");
             }
         }
-        for (_, _, icon) in SHAPES.iter().chain(&LIGHTS) {
+        let brushes = crate::brush::BRUSHES.iter().map(|b| b.2);
+        for icon in SHAPES.iter().chain(&LIGHTS).map(|s| s.2).chain(brushes) {
             assert!(nodalia_theme::icons::get(icon).is_some(), "{icon}");
         }
     }

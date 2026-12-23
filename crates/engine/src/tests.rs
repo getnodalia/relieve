@@ -1032,3 +1032,70 @@ fn ready_made_materials_work_and_are_kept_in_files() {
     let back = relieve_scene::from_bytes(&bytes).unwrap();
     assert_eq!(back.materials, s.scene().materials);
 }
+
+/// A stroke across the top of a ball, in so many points.
+fn across(n: usize) -> Vec<[f32; 3]> {
+    (0..n)
+        .map(|i| {
+            let a = i as f32 / 10.0 - 0.4;
+            [a.sin(), 0.0, a.cos()]
+        })
+        .collect()
+}
+
+#[test]
+fn a_stroke_grows_with_the_pointer_and_is_one_step() {
+    let mut s = new();
+    run(&mut s, "object.add", json!({"kind": "icosphere"}));
+    let mesh = |s: &Session| s.active().unwrap().mesh().unwrap().mesh.clone();
+    let before = mesh(&s);
+    let stroke = |n: usize| json!({"brush": "clay", "points": across(n), "mirror": "y"});
+    for n in 1..=9 {
+        s.preview("sculpt.stroke", &stroke(n)).unwrap();
+    }
+    s.commit("sculpt.stroke", &stroke(9)).unwrap();
+    let live = mesh(&s);
+    assert!(before.positions() != live.positions());
+    run(&mut s, "edit.undo", Value::Null);
+    assert!(before.positions() == mesh(&s).positions());
+    // The whole stroke at once, as a program would send it.
+    run(&mut s, "sculpt.stroke", stroke(9));
+    for (a, b) in live.positions().iter().zip(mesh(&s).positions()) {
+        near(*a, *b);
+    }
+    // Another right after it goes on from there; given up, it leaves nothing.
+    let one = mesh(&s);
+    s.preview("sculpt.stroke", &stroke(3)).unwrap();
+    assert!(one.positions() != mesh(&s).positions());
+    s.cancel();
+    assert!(one.positions() == mesh(&s).positions());
+    s.preview("sculpt.stroke", &stroke(2)).unwrap();
+    s.cancel();
+    assert!(one.positions() == mesh(&s).positions());
+
+    for (p, says) in [
+        (json!({}), "points"),
+        (json!({"points": []}), "points"),
+        (json!({"points": [null]}), "points"),
+        (json!({"points": [[0, 0]]}), "points"),
+        (json!({"points": [[0, 0, 1]], "mirror": "w"}), "mirror"),
+        (json!({"points": [[0, 0, 1]], "radius": 0}), "radius"),
+    ] {
+        assert!(fail(&mut s, "sculpt.stroke", p).contains(says));
+    }
+}
+
+#[test]
+fn a_mesh_is_remade_to_sculpt_on() {
+    let mut s = new();
+    run(&mut s, "object.add", json!({"kind": "cube"}));
+    let v = run(&mut s, "mesh.remesh", json!({"detail": 24}));
+    assert!(v["faces"].as_u64().unwrap() > 24 * 24 * 5);
+    assert_eq!(s.warnings.len(), 1);
+    run(&mut s, "edit.undo", Value::Null);
+    run(&mut s, "mode.toggle", Value::Null);
+    run(&mut s, "select.all", Value::Null);
+    run(&mut s, "mesh.remesh", json!({"detail": 8}));
+    assert!(s.parts().is_empty());
+    assert!(fail(&mut s, "mesh.remesh", json!({"detail": 9999})).contains("detail"));
+}

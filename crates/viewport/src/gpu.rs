@@ -76,7 +76,7 @@ pub(crate) struct Skin {
 }
 
 #[repr(C)]
-#[derive(Clone, Copy, Pod, Zeroable)]
+#[derive(Clone, Copy, PartialEq, Pod, Zeroable)]
 pub(crate) struct Vertex {
     pub at: [f32; 3],
     pub normal: [f32; 3],

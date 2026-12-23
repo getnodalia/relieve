@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The mesh itself: storage, invariants, normals and measures.
 
+use crate::fans::{face_normals, Fans};
 use crate::topology::ring_edges;
 use glam::{Mat4, Vec2, Vec3};
 use std::collections::BTreeSet;
@@ -593,54 +594,36 @@ impl Mesh {
         let areas: Vec<Vec3> = (0..self.face_count())
             .map(|f| self.face_area_vector(f))
             .collect();
+        let fans = Fans::new(self, |f| self.smooth[f]);
+        let cos = max_angle.clamp(0.0, std::f32::consts::PI).cos();
         let mut out = Vec::with_capacity(self.corners.len());
-        if self.smooth.iter().any(|s| *s) {
-            let cos = max_angle.clamp(0.0, std::f32::consts::PI).cos();
-            // The smooth faces around each vertex, packed.
-            let mut count = vec![0u32; self.positions.len() + 1];
-            for f in (0..self.face_count()).filter(|f| self.smooth[*f]) {
-                for v in self.face(f) {
-                    count[*v as usize + 1] += 1;
-                }
-            }
-            for i in 1..count.len() {
-                count[i] += count[i - 1];
-            }
-            let mut fill = count.clone();
-            let mut around = vec![0u32; count.last().copied().unwrap_or(0) as usize];
-            for f in (0..self.face_count()).filter(|f| self.smooth[*f]) {
-                for v in self.face(f) {
-                    let slot = &mut fill[*v as usize];
-                    around[*slot as usize] = f as u32;
-                    *slot += 1;
-                }
-            }
-            for f in 0..self.face_count() {
-                let own = areas[f].normalize_or_zero();
-                for v in self.face(f) {
-                    if !self.smooth[f] {
-                        out.push(own);
-                        continue;
-                    }
-                    let v = *v as usize;
-                    let mut sum = Vec3::ZERO;
-                    for g in &around[count[v] as usize..count[v + 1] as usize] {
-                        let a = areas[*g as usize];
-                        if a.normalize_or_zero().dot(own) >= cos - 1e-5 {
-                            sum += a;
-                        }
-                    }
-                    let n = sum.normalize_or_zero();
-                    out.push(if n == Vec3::ZERO { own } else { n });
-                }
-            }
-        } else {
-            for (f, a) in areas.iter().enumerate() {
-                let n = a.normalize_or_zero();
-                out.extend(std::iter::repeat_n(n, self.face(f).len()));
-            }
+        for f in 0..self.face_count() {
+            face_normals(self, &fans, cos, f, |g| areas[g], &mut out);
         }
         out
+    }
+
+    /// The same normals for one face only, added to `out`. `fans` holds the smooth faces.
+    pub fn normals_of(&self, fans: &Fans, max_angle: f32, f: usize, out: &mut Vec<Vec3>) {
+        if self.normals.len() == self.corners.len() {
+            out.extend_from_slice(&self.normals[self.range(f)]);
+            return;
+        }
+        let cos = max_angle.clamp(0.0, std::f32::consts::PI).cos();
+        face_normals(self, fans, cos, f, |g| self.face_area_vector(g), out);
+    }
+
+    /// Whether both have the same faces, on vertices of the same numbers, and differ at most in
+    /// where those are.
+    pub fn same_but_moved(&self, o: &Mesh) -> bool {
+        self.positions.len() == o.positions.len()
+            && self.starts == o.starts
+            && self.corners == o.corners
+            && self.uvs == o.uvs
+            && self.materials == o.materials
+            && self.smooth == o.smooth
+            && self.normals.is_empty()
+            && o.normals.is_empty()
     }
 
     /// The box around the vertices, or `None` for an empty mesh.

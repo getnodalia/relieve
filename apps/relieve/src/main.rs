@@ -5,6 +5,7 @@
 mod adjust;
 mod app;
 mod assets;
+mod brush;
 mod chrome;
 mod control;
 mod dialogs;

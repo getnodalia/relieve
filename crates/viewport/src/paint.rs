@@ -9,7 +9,7 @@ use crate::pictures::Pictures;
 use crate::sky::Sky;
 use bytemuck::Zeroable;
 use glam::{Mat4, Vec2, Vec3};
-use relieve_mesh::{Mesh, SelectMode, Selection, Topology};
+use relieve_mesh::{Fans, Mesh, SelectMode, Selection, Topology};
 use relieve_scene::nodes::{Shown, MAX_PICTURES};
 use relieve_scene::{
     AlphaMode, Evaluator, LightKind, Material, MaterialId, ObjectId, ObjectKind, Scene, Texture,
@@ -105,6 +105,8 @@ struct Solid {
     slots: Vec<(u16, std::ops::Range<u32>)>,
     /// Its edges, when they are drawn.
     wire: Option<(Buffer, u32)>,
+    /// Once its vertices have moved.
+    live: Option<Live>,
 }
 
 struct Overlay {
@@ -177,21 +179,85 @@ fn draw_ink(pass: &mut wgpu::RenderPass<'_>, ink: &(Buffer, u32)) {
     pass.draw(0..4, 0..ink.1);
 }
 
+/// What a mesh is drawn with, kept here too while only its vertices move.
+struct Live {
+    vertices: Vec<Vertex>,
+    /// The faces around each vertex, and only the smooth ones.
+    around: Fans,
+    smooth: Fans,
+}
+
+fn vertices_of(mesh: &Mesh, angle: f32) -> Vec<Vertex> {
+    let normals = mesh.corner_normals(angle.to_radians());
+    let uvs = mesh.uvs();
+    let p = mesh.positions();
+    let corners = mesh.corners().iter().enumerate();
+    corners
+        .map(|(i, v)| Vertex {
+            at: p[*v as usize].to_array(),
+            normal: normals.get(i).copied().unwrap_or_default().to_array(),
+            uv: uvs.get(i).copied().unwrap_or_default().to_array(),
+        })
+        .collect()
+}
+
+/// The lowest corner, and one over the size.
+fn box_of(mesh: &Mesh) -> (Vec3, Vec3) {
+    let (low, high) = mesh.bounds().unwrap_or_default();
+    let one = |s: f32| if s > 0.0 { 1.0 / s } else { 0.0 };
+    let size = high - low;
+    (low, Vec3::new(one(size.x), one(size.y), one(size.z)))
+}
+
+impl Live {
+    fn new(mesh: &Mesh, angle: f32) -> Live {
+        Live {
+            vertices: vertices_of(mesh, angle),
+            around: Fans::new(mesh, |_| true),
+            smooth: Fans::new(mesh, |f| mesh.is_smooth(f)),
+        }
+    }
+
+    /// Takes up what moved, and says which runs of vertices are not as they were.
+    fn follow(&mut self, old: &Mesh, new: &Mesh, angle: f32) -> Vec<std::ops::Range<usize>> {
+        // The normals change as far as the faces next to those that move.
+        let mut near = vec![false; new.vertex_count()];
+        for (v, (a, b)) in old.positions().iter().zip(new.positions()).enumerate() {
+            if a != b {
+                for f in self.around.of(v as u32) {
+                    for w in new.face(*f as usize) {
+                        near[*w as usize] = true;
+                    }
+                }
+            }
+        }
+        let mut normals = Vec::new();
+        let mut runs: Vec<std::ops::Range<usize>> = Vec::new();
+        for f in 0..new.face_count() {
+            if !new.face(f).iter().any(|v| near[*v as usize]) {
+                continue;
+            }
+            normals.clear();
+            new.normals_of(&self.smooth, angle.to_radians(), f, &mut normals);
+            let run = new.range(f);
+            let own = self.vertices.get_mut(run.clone()).unwrap_or_default();
+            for ((v, i), n) in own.iter_mut().zip(new.face(f)).zip(&normals) {
+                v.at = new.positions()[*i as usize].to_array();
+                v.normal = n.to_array();
+            }
+            // Few writes are better than exact ones.
+            match runs.last_mut() {
+                Some(r) if run.start - r.end < 512 => r.end = run.end,
+                _ => runs.push(run),
+            }
+        }
+        runs
+    }
+}
+
 impl Solid {
     fn new(gpu: &Gpu, mesh: &Arc<Mesh>, angle: f32) -> Solid {
-        let normals = mesh.corner_normals(angle.to_radians());
-        let uvs = mesh.uvs();
-        let p = mesh.positions();
-        let vertices: Vec<Vertex> = mesh
-            .corners()
-            .iter()
-            .enumerate()
-            .map(|(i, v)| Vertex {
-                at: p[*v as usize].to_array(),
-                normal: normals.get(i).copied().unwrap_or_default().to_array(),
-                uv: uvs.get(i).copied().unwrap_or_default().to_array(),
-            })
-            .collect();
+        let vertices = vertices_of(mesh, angle);
         let mut by_slot: std::collections::BTreeMap<u16, Vec<u32>> = Default::default();
         for f in 0..mesh.face_count() {
             let first = mesh.range(f).start as u32;
@@ -205,19 +271,50 @@ impl Solid {
             indices.extend(list);
             slots.push((slot, from..indices.len() as u32));
         }
-        let (low, high) = mesh.bounds().unwrap_or_default();
-        let one = |s: f32| if s > 0.0 { 1.0 / s } else { 0.0 };
-        let size = high - low;
+        let (low, share) = box_of(mesh);
         Solid {
             mesh: mesh.clone(),
             angle,
             low,
-            share: Vec3::new(one(size.x), one(size.y), one(size.z)),
-            vertices: buffer(gpu, bytemuck::cast_slice(&vertices), BufferUsages::VERTEX),
+            share,
+            vertices: buffer(
+                gpu,
+                bytemuck::cast_slice(&vertices),
+                BufferUsages::VERTEX | BufferUsages::COPY_DST,
+            ),
             indices: buffer(gpu, bytemuck::cast_slice(&indices), BufferUsages::INDEX),
             slots,
             wire: None,
+            live: None,
         }
+    }
+
+    /// Becomes `mesh`, if only its vertices moved: with a brush this happens at every frame, and
+    /// making everything again would take most of it.
+    fn follow(&mut self, gpu: &Gpu, mesh: &Arc<Mesh>, angle: f32) -> bool {
+        if self.angle != angle || !self.mesh.same_but_moved(mesh) {
+            return false;
+        }
+        let runs = match &mut self.live {
+            Some(l) => l.follow(&self.mesh, mesh, angle),
+            none => {
+                let n = mesh.corners().len();
+                *none = Some(Live::new(mesh, angle));
+                std::iter::once(0..n).collect()
+            }
+        };
+        for r in runs {
+            let from = (r.start * std::mem::size_of::<Vertex>()) as u64;
+            let run = self.live.as_ref().and_then(|l| l.vertices.get(r));
+            if let Some(run) = run.filter(|r| !r.is_empty()) {
+                gpu.queue
+                    .write_buffer(&self.vertices, from, bytemuck::cast_slice(run));
+            }
+        }
+        (self.low, self.share) = box_of(mesh);
+        self.wire = None;
+        self.mesh = mesh.clone();
+        true
     }
 
     fn wire(&mut self, gpu: &Gpu) {
@@ -671,7 +768,8 @@ impl Painter {
                 .solids
                 .get(&o.id)
                 .is_some_and(|s| Arc::ptr_eq(&s.mesh, mesh) && s.angle == angle);
-            if !fresh {
+            let moved = |s: &mut Solid| s.follow(gpu, mesh, angle);
+            if !fresh && !self.solids.get_mut(&o.id).is_some_and(moved) {
                 self.solids.insert(o.id, Solid::new(gpu, mesh, angle));
             }
             let mut span = [Vec3::ZERO; 2];
@@ -1053,4 +1151,38 @@ fn frame_of(order: &Order<'_>, size: [u32; 2]) -> Frame {
     f.plane_u = f4(order.plane[0], square);
     f.plane_v = f4(order.plane[1], 1.0);
     f
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use relieve_mesh::ico_sphere;
+
+    #[test]
+    fn following_what_moved_is_the_same_as_starting_again() {
+        let mut old = ico_sphere(1.0, 4);
+        old.set_smooth(false, |f| f % 7 == 0);
+        let mut live = Live::new(&old, 40.0);
+        for step in 0..3u32 {
+            let mut new = old.clone();
+            new.map_positions(|i, p| {
+                if i % 300 == 40 + step as usize {
+                    p * 1.2
+                } else {
+                    p
+                }
+            });
+            let runs = live.follow(&old, &new, 40.0);
+            let whole = vertices_of(&new, 40.0);
+            assert!(live.vertices == whole);
+            // What is told to have changed is all that did, and not the whole of it.
+            let was = vertices_of(&old, 40.0);
+            for (i, (a, b)) in was.iter().zip(&whole).enumerate() {
+                assert!(a == b || runs.iter().any(|r| r.contains(&i)), "{i}");
+            }
+            assert!(!runs.is_empty());
+            old = new;
+        }
+        assert!(live.follow(&old, &old.clone(), 40.0).is_empty());
+    }
 }

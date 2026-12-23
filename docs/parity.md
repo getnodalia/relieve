@@ -1,6 +1,6 @@
 # Parity matrix
 
-Matrix revision: 10 · Reviewed: 2026-12-23 · App version at review: 0.1.0
+Matrix revision: 11 · Reviewed: 2026-12-23 · App version at review: 0.1.0
 Method version: 1 · Targets: Blender (its user manual); no file or screen of it was compared
 Platforms verified: Linux (software rendering, no physical GPU)
 
@@ -36,7 +36,9 @@ programs, 4 an independent reference. No percentages are claimed at this revisio
 | `.relieve` files, recovery | functional | `file.*` | 2 | |
 | glTF and GLB | functional | `file.import`, `file.export` | 4 | 82 downloaded files kept triangles, areas, pictures and texture maps; 1288 written files had no error in the glTF validator (and later one of ours with varnish, sheen and volume); smoke has no place in glTF and is left out |
 | OBJ, STL, PLY | functional | `file.import`, `file.export` | 4 | 1206 downloaded files compared with trimesh and plyfile on the way in and out |
-| Sculpting, animation, geometry nodes, simulation, USD, FBX | planned | | 0 | |
+| Sculpting | functional | `sculpt.stroke` (eight brushes, mirrored, inverted), the brushes in the window | 1 | no masks, no brush textures, no pen pressure, no detail that adapts under the brush |
+| Even faces for sculpting | functional | `mesh.remesh` | 1 | sharp edges are rounded; the texture map is lost |
+| Animation, geometry nodes, simulation, USD, FBX | planned | | 0 | |
 
 ## B. Whole jobs
 
@@ -47,6 +49,7 @@ programs, 4 an independent reference. No percentages are claimed at this revisio
 
 ## Revision history
 
+- 2026-12-23, revision 11: sculpting, and meshes made again with even faces.
 - 2026-12-23, revision 10: pinning and relaxing in the texture map.
 - 2026-12-23, revision 9: nodes to pictures, and lone specks no longer leave squares in cleaned pictures.
 - 2026-12-23, revision 8: materials from nodes.

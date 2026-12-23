@@ -69,6 +69,8 @@ Brick wall	Muro de ladrillo
 Bricks	Ladrillos
 Bridge edge loops	Unir bucles de aristas
 Brightness	Brillo del color
+Brush stroke	Pincelada
+Brushes need another shading than the render	Los pinceles necesitan otra vista que no sea la del render
 By its seams	Por sus costuras
 Camera	Cámara
 Cancel	Cancelar
@@ -84,9 +86,11 @@ Checkered floor	Suelo de cuadros
 Choose an object	Elige un objeto
 Choose…	Elegir…
 Circle	Círculo
+Clay	Arcilla
 Clean	Limpia
 Clear recent files	Vaciar los recientes
 Clear seam	Quitar costura
+Click a mesh to sculpt it	Haz clic en una malla para esculpirla
 Click to keep it, Esc to leave it as it was. X and Y for a direction, or type an amount.	Haz clic para dejarlo, Esc para que quede como estaba. X e Y para una dirección, o escribe una cantidad.
 Click to keep it, Esc to leave it as it was. X, Y and Z for an axis, or type an amount.	Clic para dejarlo así, Esc para volver a como estaba. X, Y y Z para un eje, o escribe una cantidad.
 Close	Cerrar
@@ -103,6 +107,7 @@ Cone	Cono
 Contrast	Contraste
 Copies	Copias
 Counts in the status bar	Recuento en la barra de estado
+Crease	Surcar
 Cube	Cubo
 Cut out	Recorte
 Cuts	Cortes
@@ -132,6 +137,8 @@ Do not save	No guardar
 Does	Operación
 Done	Dejarlo así
 Drag from a dot to link nodes, to nothing to add one. Drag a number to change it. X deletes.	Arrastra desde un punto para unir nodos, o al vacío para añadir uno. Arrastra un número para cambiarlo. X borra.
+Drag to sculpt. Shift smooths, Ctrl does the opposite, [ and ] change the size. Alt turns the view.	Arrastra para esculpir. Mayús suaviza, Ctrl hace lo contrario, [ y ] cambian el tamaño. Alt gira la vista.
+Draw	Dibujar
 Drop a scene or a model anywhere to open it.	Suelta una escena o un modelo en cualquier parte para abrirlo.
 Duplicate	Duplicar
 Duplicate nodes	Duplicar nodos
@@ -169,6 +176,7 @@ Fixed step	Paso fijo
 Flat	Plano
 Flat side views	Vistas laterales planas
 Flat, from above	Plano, desde arriba
+Flatten	Aplanar
 Flip normals	Invertir normales
 Flip sideways	Voltear de lado a lado
 Flip up and down	Voltear de arriba abajo
@@ -192,6 +200,7 @@ Give this a material to work on its nodes	Dale un material para trabajar en sus 
 Glass	Cristal
 Glow	Brillo
 Go on where you were?	¿Seguir donde lo dejaste?
+Grab	Agarrar
 Gradient	Degradado
 Greater than	Mayor que
 Grid	Cuadrícula
@@ -221,6 +230,7 @@ In pictures	En las imágenes
 In steps	A saltos
 In the view	En la vista
 Inches	Pulgadas
+Inflate	Inflar
 Ink glaze	Esmalte tinta
 Inset faces	Insertar caras
 Inside	Interior
@@ -232,6 +242,7 @@ Jar	Tarro
 Join	Unir
 Join in the map	Unir en el mapa
 Join within	Unir a menos de
+Joins what overlaps and closes holes. The texture map is lost.	Une lo que se cruza y cierra los huecos. Se pierde el mapa de texturas.
 Joint	Junta
 Joint color	Color de la junta
 Keep its edge	Seguir su borde
@@ -285,6 +296,7 @@ Middle button	Botón central
 Millimeters	Milímetros
 Minimize	Minimizar
 Mirror	Simetría
+Mirror across {}	Simetría en {}
 Mirrored	En espejo
 Mix	Mezclar
 Modelling	Modelado
@@ -364,6 +376,7 @@ Picture saved	Imagen guardada
 Pictures	Imágenes
 Piece of the texture map	Pieza del mapa de textura
 Pin in the map	Fijar en el mapa
+Pinch	Pellizcar
 Pinned in the map	Fijado en el mapa
 Place	Lugar
 Plain	Simple
@@ -397,6 +410,8 @@ Relieve	Relieve
 Relieve closed without saving a scene. There is a safety copy of it.	Relieve se cerró sin guardar una escena. Hay una copia de seguridad.
 Relieve scenes	Escenas de Relieve
 Remainder	Resto
+Remake	Rehacer
+Remake with even faces	Rehacer con caras iguales
 Remove from recent files	Quitar de los recientes
 Remove modifier	Quitar modificador
 Remove noise	Quitar el ruido
@@ -432,6 +447,7 @@ Scale in the map	Escalar en el mapa
 Scene	Escena
 Scenes and models	Escenas y modelos
 Screen	Trama
+Sculpting	Esculpir
 Seams	Costuras
 Search	Buscar
 Search the scene	Buscar en la escena
@@ -526,6 +542,7 @@ Texture map	Mapa de textura
 Textures	Texturas
 The 3D view needs a graphics card with Vulkan, Metal, DirectX 12 or OpenGL	La vista 3D necesita una tarjeta gráfica con Vulkan, Metal, DirectX 12 u OpenGL
 The desktop's	Los del escritorio
+The faces are too large for this brush: remake the mesh with more	Las caras son demasiado grandes para este pincel: rehaz la malla con más
 The lens of the view	El objetivo de la vista
 The mesh has no texture map yet, so pictures do not show.	La malla aún no tiene mapa de textura, así que las imágenes no se ven.
 The nodes are pictures now	Los nodos ya son imágenes

@@ -97,6 +97,8 @@ pub struct Session {
     topology: Option<(Arc<Mesh>, Arc<Topology>)>,
     /// What “object.bake” is to use instead of doing it again.
     pub(crate) baked: Option<Baked>,
+    /// The brush stroke that is going on, or the last one.
+    pub(crate) live: Option<crate::cmd::Live>,
     /// What the last command left out or could not do in full.
     pub warnings: Vec<String>,
     /// Puts the names that commands give into the language of whoever uses them.
@@ -201,6 +203,12 @@ impl Session {
     pub fn topology(&mut self, mesh: &Arc<Mesh>) -> Arc<Topology> {
         match &self.topology {
             Some((m, t)) if Arc::ptr_eq(m, mesh) => t.clone(),
+            // Only its vertices moved, as under a brush.
+            Some((m, t)) if m.same_but_moved(mesh) => {
+                let t = t.clone();
+                self.topology = Some((mesh.clone(), t.clone()));
+                t
+            }
             _ => {
                 let t = Arc::new(Topology::new(mesh));
                 self.topology = Some((mesh.clone(), t.clone()));
