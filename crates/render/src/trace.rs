@@ -4,12 +4,13 @@
 use crate::bvh::Ray;
 use crate::film::Film;
 use crate::lights::Glow;
-use crate::sample::{disc, Sampler};
+use crate::sample::{basis, disc, Sampler};
 use crate::shade::{phase, scattered, Shader};
-use crate::stage::Stage;
+use crate::stage::{Stage, Surface};
 use glam::{Mat4, Vec2, Vec3};
 use rayon::prelude::*;
 use relieve_scene::{Camera, CameraKind, Inside, ObjectKind, Scene};
+use std::f32::consts::FRAC_1_PI;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// The most light one path may bring after its first bounce.
@@ -115,7 +116,7 @@ pub fn trace(stage: &Stage, view: &View, film: &mut Film, bounces: u32, stop: &A
                         y as f32 + 0.5 + tent(u.y),
                         s.two(),
                     );
-                    path(stage, ray, bounces, &mut s)
+                    path(stage, ray, None, bounces, &mut s)
                 })
                 .collect()
         })
@@ -199,15 +200,16 @@ struct Seen {
 /// The least roughness of what has a look of its own, instead of that of what is around it.
 const MIRROR: f32 = 0.1;
 
-fn path(stage: &Stage, mut ray: Ray, bounces: u32, s: &mut Sampler) -> Seen {
+/// `after`: how likely the direction was, for a path that begins with a bounce off a surface.
+fn path(stage: &Stage, mut ray: Ray, after: Option<f32>, bounces: u32, s: &mut Sampler) -> Seen {
     let mut light = Vec3::ZERO;
     let mut carry = Vec3::ONE;
     let mut cover = 1.0;
     // How likely the last bounce was, to share the light out with aiming at it; `None` when
     // lights could not have been aimed at.
-    let mut chance: Option<f32> = None;
+    let mut chance = after;
     let mut within = Within::default();
-    let mut depth = 0;
+    let mut depth = u32::from(after.is_some());
     let mut passed = 0;
     let mut turns = 0;
     let mut color = Vec3::ONE;
@@ -353,6 +355,90 @@ fn path(stage: &Stage, mut ray: Ray, bounces: u32, s: &mut Sampler) -> Seen {
         color,
         normal,
     }
+}
+
+/// A place on a surface that light is gathered at.
+#[derive(Clone, Copy)]
+pub(crate) struct Spot {
+    /// Just off the surface.
+    at: Vec3,
+    /// Of the flat triangle, and with its smooth shape and relief.
+    flat: Vec3,
+    pub normal: Vec3,
+}
+
+impl Spot {
+    /// Seen with its relief or without.
+    pub fn new(s: &Surface, relief: bool) -> Spot {
+        Spot {
+            at: s.raised + s.flat * step(s.at),
+            flat: s.flat,
+            normal: if relief { s.normal } else { s.coat_normal },
+        }
+    }
+
+    /// One path's part of the light that chalk would send back from there.
+    pub fn light(&self, stage: &Stage, bounces: u32, s: &mut Sampler) -> Vec3 {
+        let mut light = Vec3::ZERO;
+        let (pick, aim) = (s.one(), s.two());
+        if let Some(a) = stage.lights.aim(stage.sky.as_ref(), self.at, pick, aim) {
+            let pdf = a.dir.dot(self.normal) * FRAC_1_PI;
+            if pdf > 0.0 && a.dir.dot(self.flat) > 0.0 {
+                let ray = Ray {
+                    from: self.at,
+                    dir: a.dir,
+                };
+                let far = a.far * 0.9999 - step(self.at);
+                let seen = clear(stage, &ray, far, &Within::default());
+                let l = glow(stage, a.light, a.dir);
+                add(
+                    &mut light,
+                    false,
+                    l * seen * (pdf * balance(a.pdf, pdf) / a.pdf),
+                );
+            }
+        }
+        let dir = around(self.normal, s.two());
+        let pdf = dir.dot(self.normal) * FRAC_1_PI;
+        if pdf > 0.0 && dir.dot(self.flat) > 0.0 {
+            let ray = Ray { from: self.at, dir };
+            add(
+                &mut light,
+                false,
+                path(stage, ray, Some(pdf), bounces.max(1), s).light,
+            );
+        }
+        light
+    }
+
+    /// Whether the sky shows in a direction by chance: 1 if nothing is there, and less the nearer
+    /// what is there, up to `far`.
+    pub fn open(&self, stage: &Stage, far: f32, s: &mut Sampler) -> f32 {
+        let mut dir = around(self.normal, s.two());
+        let under = dir.dot(self.flat);
+        if under < 0.0 {
+            // Into the flat triangle, which the smooth shape it stands for is not in the way of.
+            dir -= self.flat * (2.0 * under);
+        }
+        let ray = Ray { from: self.at, dir };
+        let mut open = 1.0;
+        stage.bvh.every(&ray, far, |h| {
+            if !stage.is_veil(h.tri) {
+                let near = 1.0 - (h.t / far) * (h.t / far);
+                open *= 1.0 - near * stage.cover(&h, dir);
+            }
+            open > 0.0
+        });
+        open
+    }
+}
+
+/// A direction around `n`, the likelier the nearer to it, as chalk sends light.
+fn around(n: Vec3, u: Vec2) -> Vec3 {
+    let p = disc(u);
+    let (x, y) = basis(n);
+    let up = (1.0 - p.length_squared()).max(0.0).sqrt();
+    (x * p.x + y * p.y + n * up).normalize_or(n)
 }
 
 fn add(light: &mut Vec3, deep: bool, more: Vec3) {

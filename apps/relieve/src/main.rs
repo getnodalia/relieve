@@ -5,6 +5,7 @@
 mod adjust;
 mod app;
 mod assets;
+mod baking;
 mod brush;
 mod chrome;
 mod control;

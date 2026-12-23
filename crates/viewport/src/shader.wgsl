@@ -46,10 +46,10 @@ struct Skin {
     coat: vec4f,       // how much varnish, and its roughness
     sheen: vec4f,      // w: roughness
     has: vec4f,        // which pictures there are
-    turn: array<vec4f, 4>, // a 2x2 for each picture
-    move_: array<vec4f, 4>,
+    turn: array<vec4f, 5>, // a 2x2 for each picture
+    move_: array<vec4f, 5>,
     // For nodes: what the inside leaves of its colour, and how strong it glows; how much of it
-    // covers, and the metres of its relief.
+    // covers, the metres of its relief, and whether there is a picture of its shade.
     deep: vec4f,
     more: vec4f,
 }
@@ -68,6 +68,8 @@ struct Skin {
 @group(2) @binding(6) var normal_s: sampler;
 @group(2) @binding(7) var glow_t: texture_2d<f32>;
 @group(2) @binding(8) var glow_s: sampler;
+@group(2) @binding(9) var shade_t: texture_2d<f32>;
+@group(2) @binding(10) var shade_s: sampler;
 
 fn to_screen(c: vec3f) -> vec3f {
     let v = clamp(c, vec3f(0.0), vec3f(1.0));
@@ -259,6 +261,7 @@ struct Look {
     coat_n: vec3f,
     coat: vec4f,
     sheen: vec4f,
+    open: f32, // how much of the world shines on it
 }
 
 // From the numbers and pictures of the material.
@@ -299,7 +302,11 @@ fn plain(p: Point, v: vec3f) -> Look {
     if m.has.w > 0.5 {
         glow *= textureSample(glow_t, glow_s, placed(p.uv, 3)).rgb;
     }
-    return Look(base, glow, rough, metal, n, coat_n, m.coat, m.sheen);
+    var open = 1.0;
+    if m.more.z > 0.5 {
+        open = textureSample(shade_t, shade_s, placed(p.uv, 4)).r;
+    }
+    return Look(base, glow, rough, metal, n, coat_n, m.coat, m.sheen, open);
 }
 
 @fragment
@@ -380,11 +387,11 @@ fn lit(p: Point, v: vec3f, look: Look) -> vec4f {
     if has_sheen {
         body = body * under + world_around(n) * sheen.rgb * fuzz_all(sheen.w, nv);
     }
-    light += body * through;
+    light += body * through * look.open;
     if has_coat {
         let c = shine_all(coat.y, cv);
         let seen_in = world_mirror(reflect(-v, coat_n), coat_n, coat.y);
-        light += coat.x * seen_in * (0.04 * c.x + c.y);
+        light += coat.x * seen_in * (0.04 * c.x + c.y) * look.open;
     }
     let alpha = select(1.0, base.a, m.emission.w > 1.5);
     return vec4f(tone(light), alpha);

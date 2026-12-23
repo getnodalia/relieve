@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The commands.
 
+mod bake;
 mod file;
 mod look;
 mod map;
@@ -12,6 +13,7 @@ mod sculpt;
 mod select;
 mod transform;
 
+pub(crate) use bake::prepare;
 pub use file::write_out;
 pub(crate) use sculpt::Live;
 
@@ -141,11 +143,12 @@ const fn pick(
     c
 }
 
-const LISTS: [&[Command]; 10] = [
+const LISTS: [&[Command]; 11] = [
     file::LIST,
     select::LIST,
     transform::LIST,
     object::LIST,
+    bake::LIST,
     modifiers::LIST,
     parts::LIST,
     sculpt::LIST,

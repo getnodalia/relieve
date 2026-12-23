@@ -8,7 +8,7 @@
 
 use crate::bvh::{Hit, Ray};
 use crate::film::encode_rgba;
-use crate::stage::{Stage, Surface};
+use crate::stage::Stage;
 use glam::{Mat3, Vec2, Vec3};
 use rayon::prelude::*;
 use relieve_mesh::{unwrap_charts, Mesh};
@@ -26,14 +26,16 @@ pub const MIN_BAKED: u32 = 16;
 pub const MAX_BAKED: u32 = 4096;
 
 /// Where in a pixel the surface is looked at: four places that share no row or column.
-const SPOTS: [Vec2; 4] = [
+pub(crate) const SPOTS: [Vec2; 4] = [
     Vec2::new(0.375, 0.125),
     Vec2::new(0.875, 0.375),
     Vec2::new(0.125, 0.625),
     Vec2::new(0.625, 0.875),
 ];
+/// What to say when it ends early.
+pub(crate) const STOPPED: &str = "stopped before the pictures were done";
 /// Rows that are worked out together.
-const BAND: usize = 16;
+pub(crate) const BAND: usize = 16;
 /// The farthest from the origin a map may go, in pictures, and still be used.
 const FAR: f32 = 1000.0;
 
@@ -50,13 +52,23 @@ struct Piece {
 }
 
 /// What of a material goes into pictures.
-#[derive(Clone, Copy)]
-struct Want {
-    color: bool,
-    metal: bool,
-    normal: bool,
-    glow: bool,
-    shade: bool,
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Want {
+    pub color: bool,
+    pub metal: bool,
+    pub normal: bool,
+    pub glow: bool,
+    pub shade: bool,
+}
+
+/// Which objects and materials get something from [`bake_in`].
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Way {
+    /// Those with nodes.
+    Nodes,
+    /// Every one, so that each place on each object has pixels of its own; those with nodes keep
+    /// them if their map can stay, unless `plain`.
+    Map { plain: bool },
 }
 
 impl Want {
@@ -76,19 +88,19 @@ impl Want {
 
 /// What the surface is like at a pixel, or a sum of that.
 #[derive(Clone, Copy, Default)]
-struct Look {
-    color: Vec3,
-    alpha: f32,
-    metal: [f32; 3],
-    normal: Vec3,
-    glow: Vec3,
-    coat: Vec2,
-    sheen: Vec3,
-    count: f32,
+pub(crate) struct Look {
+    pub color: Vec3,
+    pub alpha: f32,
+    pub metal: [f32; 3],
+    pub normal: Vec3,
+    pub glow: Vec3,
+    pub coat: Vec2,
+    pub sheen: Vec3,
+    pub count: f32,
 }
 
 impl Look {
-    fn add(&mut self, o: &Look) {
+    pub fn add(&mut self, o: &Look) {
         self.color += o.color;
         self.alpha += o.alpha;
         for (a, b) in self.metal.iter_mut().zip(o.metal) {
@@ -101,7 +113,7 @@ impl Look {
         self.count += o.count;
     }
 
-    fn mean(&self) -> Look {
+    pub fn mean(&self) -> Look {
         let k = 1.0 / self.count.max(1.0);
         Look {
             color: self.color * k,
@@ -118,12 +130,12 @@ impl Look {
 
 /// A pixel ready to be written.
 #[derive(Clone, Copy, Default)]
-struct Pixel {
-    there: bool,
-    color: [u8; 4],
-    metal: [u8; 3],
-    normal: [u8; 3],
-    glow: Vec3,
+pub(crate) struct Pixel {
+    pub there: bool,
+    pub color: [u8; 4],
+    pub metal: [u8; 3],
+    pub normal: [u8; 3],
+    pub glow: Vec3,
 }
 
 /// Bakes the nodes of the materials on `objects` into pictures of `size` pixels each way, and
@@ -136,12 +148,24 @@ pub fn bake(
     objects: &[ObjectId],
     size: u32,
     stop: &AtomicBool,
+    report: impl FnMut(usize, usize),
+) -> Result<(Scene, Vec<String>), String> {
+    bake_in(scene, objects, size, Way::Nodes, stop, report)
+}
+
+/// [`bake`] for the objects and materials that `way` tells.
+pub(crate) fn bake_in(
+    scene: &Scene,
+    objects: &[ObjectId],
+    size: u32,
+    way: Way,
+    stop: &AtomicBool,
     mut report: impl FnMut(usize, usize),
 ) -> Result<(Scene, Vec<String>), String> {
     let size = size.clamp(MIN_BAKED, MAX_BAKED);
     let mut out = scene.clone();
     let mut warnings = Vec::new();
-    let pieces = pieces(scene, objects, size);
+    let pieces = pieces(scene, objects, size, way);
     if pieces.is_empty() {
         return Ok((out, warnings));
     }
@@ -185,8 +209,10 @@ pub fn bake(
                 continue;
             };
             let want = Want::of(m, p.laid.is_some());
-            let sheet = Sheet::new(&stage, m, want, flats, size, stop)
-                .ok_or("stopped before the pictures were done")?;
+            let sheet = Sheet::new(&stage, flats, size, stop, |frame, u, v| {
+                Some(frame.look(&stage, m, want, u, v, size))
+            })
+            .ok_or(STOPPED)?;
             let mut tell = |what: &'static str, text: String| {
                 if told.insert((*id, what)) {
                     warnings.push(text);
@@ -254,7 +280,7 @@ fn settle_names(out: &mut Scene, before: &Scene, new: &HashMap<MaterialId, Mater
 }
 
 /// The meshes to bake, each once.
-fn pieces(scene: &Scene, objects: &[ObjectId], size: u32) -> Vec<Piece> {
+fn pieces(scene: &Scene, objects: &[ObjectId], size: u32, way: Way) -> Vec<Piece> {
     let places = scene.matrices();
     let mut ev = Evaluator::default();
     let mut out: Vec<Piece> = Vec::new();
@@ -267,7 +293,7 @@ fn pieces(scene: &Scene, objects: &[ObjectId], size: u32) -> Vec<Piece> {
                 .material(*m)
                 .is_some_and(|m| !m.nodes.surface.is_empty())
         };
-        if !data.slots.iter().flatten().any(noded) {
+        if way == Way::Nodes && !data.slots.iter().flatten().any(noded) {
             continue;
         }
         let mesh = ev.get(scene, *id, data).mesh.clone();
@@ -292,7 +318,17 @@ fn pieces(scene: &Scene, objects: &[ObjectId], size: u32) -> Vec<Piece> {
         }
         let mut materials: BTreeSet<MaterialId> = by.keys().copied().filter(noded).collect();
         let fits = |m: &MaterialId| by.get(m).is_some_and(|f| holds_apart(&mesh, f));
-        let laid = (!materials.is_empty() && !materials.iter().all(fits)).then(|| {
+        let cramped = match way {
+            Way::Nodes => !materials.is_empty() && !materials.iter().all(fits),
+            Way::Map { .. } => {
+                let all: Vec<usize> = (0..mesh.face_count()).collect();
+                !all.is_empty() && !holds_apart(&mesh, &all)
+            }
+        };
+        if way == (Way::Map { plain: false }) && !cramped {
+            materials.clear();
+        }
+        let laid = cramped.then(|| {
             let shown = |m: &MaterialId| {
                 let m = scene.material(*m);
                 m.is_some_and(|m| m.textures().next().is_some())
@@ -312,7 +348,7 @@ fn pieces(scene: &Scene, objects: &[ObjectId], size: u32) -> Vec<Piece> {
         });
     }
     // Without a face there is nothing to look at.
-    out.retain(|p| !p.materials.is_empty());
+    out.retain(|p| !p.materials.is_empty() || p.laid.is_some());
     out
 }
 
@@ -359,15 +395,15 @@ fn holds_apart(mesh: &Mesh, faces: &[usize]) -> bool {
 }
 
 /// A triangle on the map.
-struct Flat {
-    tri: u32,
-    uv: [Vec2; 3],
+pub(crate) struct Flat {
+    pub tri: u32,
+    pub uv: [Vec2; 3],
 }
 
 impl Flat {
     /// Tells every pixel whose `spots` are in the triangle: its place in a picture `n` wide, top
     /// row first, and the weights of the second and third corners. Only `rows` are looked at.
-    fn pixels(
+    pub fn pixels(
         &self,
         n: usize,
         rows: std::ops::Range<usize>,
@@ -420,37 +456,49 @@ impl Flat {
     }
 }
 
+/// Which triangles touch each band of rows.
+pub(crate) fn bins(flats: &[Flat], n: usize) -> Vec<Vec<u32>> {
+    let mut bins: Vec<Vec<u32>> = vec![Vec::new(); n.div_ceil(BAND)];
+    for (i, f) in flats.iter().enumerate() {
+        for b in f.bands(n) {
+            if let Some(b) = bins.get_mut(b) {
+                b.push(i as u32);
+            }
+        }
+    }
+    bins
+}
+
+/// Whether a map goes past the edges of its picture.
+pub(crate) fn past(flats: &[Flat]) -> bool {
+    (flats.iter().flat_map(|f| f.uv))
+        .any(|u| u.min_element() < -1e-4 || u.max_element() > 1.0 + 1e-4)
+}
+
 /// The pictures of a material on one piece.
-struct Sheet {
-    size: u32,
-    pixels: Vec<Pixel>,
+pub(crate) struct Sheet {
+    pub size: u32,
+    pub pixels: Vec<Pixel>,
     /// Over the whole surface.
-    mean: Look,
+    pub mean: Look,
     /// Whether the varnish or the fuzz differ from place to place.
-    uneven: bool,
+    pub uneven: bool,
     /// Whether the map goes past the edges of the picture.
-    past: bool,
+    pub past: bool,
 }
 
 impl Sheet {
-    /// `None` if it was stopped.
-    fn new(
+    /// Looks at every spot with `look`; where it finds nothing, the pixel stays empty. `None` if
+    /// it was stopped.
+    pub fn new(
         stage: &Stage,
-        m: &Material,
-        want: Want,
         flats: &[Flat],
         size: u32,
         stop: &AtomicBool,
+        look: impl Fn(&Frame, f32, f32) -> Option<Look> + Sync,
     ) -> Option<Sheet> {
         let n = size as usize;
-        let mut bins: Vec<Vec<u32>> = vec![Vec::new(); n.div_ceil(BAND)];
-        for (i, f) in flats.iter().enumerate() {
-            for b in f.bands(n) {
-                if let Some(b) = bins.get_mut(b) {
-                    b.push(i as u32);
-                }
-            }
-        }
+        let bins = bins(flats, n);
         let mut pixels = vec![Pixel::default(); n * n];
         let bands: Vec<(Look, Vec2, Vec2)> = pixels
             .par_chunks_mut(n * BAND)
@@ -465,8 +513,9 @@ impl Sheet {
                     }
                     let frame = Frame::new(stage, f);
                     f.pixels(n, from..from + rows.len() / n, &SPOTS, |i, u, v| {
-                        if let Some(s) = sums.get_mut(i - from * n) {
-                            s.add(&frame.look(stage, m, want, u, v, size));
+                        if let (Some(s), Some(l)) = (sums.get_mut(i - from * n), look(&frame, u, v))
+                        {
+                            s.add(&l);
                         }
                     });
                 }
@@ -497,7 +546,9 @@ impl Sheet {
         if mean.count == 0.0 {
             // Too small on the map for any spot: the middles of its triangles will do.
             for f in flats.iter().take(1000) {
-                mean.add(&Frame::new(stage, f).look(stage, m, want, 1.0 / 3.0, 1.0 / 3.0, size));
+                if let Some(l) = look(&Frame::new(stage, f), 1.0 / 3.0, 1.0 / 3.0) {
+                    mean.add(&l);
+                }
             }
         }
         spread(&mut pixels, n);
@@ -506,15 +557,12 @@ impl Sheet {
             pixels,
             mean: mean.mean(),
             uneven: (high - low).max_element() > 0.02,
-            past: flats
-                .iter()
-                .flat_map(|f| f.uv)
-                .any(|u| u.min_element() < -1e-4 || u.max_element() > 1.0 + 1e-4),
+            past: past(flats),
         })
     }
 
     /// Writes one of the pictures, unless every pixel of it is the same.
-    fn picture<const N: usize>(
+    pub fn picture<const N: usize>(
         &self,
         out: &mut Scene,
         name: &str,
@@ -605,11 +653,11 @@ impl Look {
     }
 }
 
-fn byte(v: f32) -> u8 {
+pub(crate) fn byte(v: f32) -> u8 {
     (v.clamp(0.0, 1.0) * 255.0).round() as u8
 }
 
-fn srgb(c: Vec3) -> [u8; 3] {
+pub(crate) fn srgb(c: Vec3) -> [u8; 3] {
     c.to_array().map(|v| {
         byte(if v <= 0.003_130_8 {
             v * 12.92
@@ -621,7 +669,7 @@ fn srgb(c: Vec3) -> [u8; 3] {
 
 /// Gives every pixel that is not on the surface the look of the nearest one that is, so that what
 /// is around a chart never shows at its edges, however small the picture is seen.
-fn spread(pixels: &mut [Pixel], n: usize) {
+pub(crate) fn spread(pixels: &mut [Pixel], n: usize) {
     let mut edge: Vec<usize> = (0..pixels.len()).filter(|i| pixels[*i].there).collect();
     let mut known: Vec<bool> = pixels.iter().map(|p| p.there).collect();
     while !edge.is_empty() {
@@ -650,17 +698,17 @@ fn spread(pixels: &mut [Pixel], n: usize) {
 }
 
 /// A triangle in the world with the directions of its map.
-struct Frame {
-    tri: u32,
+pub(crate) struct Frame {
+    pub tri: u32,
     /// Where the map goes right and up, unless it is a line.
     ways: Option<(Vec3, Vec3)>,
     flat: Vec3,
     /// Metres that the picture is wide here.
-    wide: f32,
+    pub wide: f32,
 }
 
 impl Frame {
-    fn new(stage: &Stage, f: &Flat) -> Frame {
+    pub fn new(stage: &Stage, f: &Flat) -> Frame {
         let t = &stage.tris[f.tri as usize];
         let (d1, d2) = (f.uv[1] - f.uv[0], f.uv[2] - f.uv[0]);
         let det = d1.perp_dot(d2);
@@ -678,8 +726,8 @@ impl Frame {
         }
     }
 
-    /// What the renderer would find there, seen from straight in front.
-    fn look(&self, stage: &Stage, m: &Material, want: Want, u: f32, v: f32, size: u32) -> Look {
+    /// A ray that meets the surface there from straight in front, as the renderer has it.
+    pub fn meet(&self, stage: &Stage, u: f32, v: f32, size: u32) -> (Ray, Hit) {
         let f = &stage.faces[self.tri as usize];
         let mut dir = -self.flat;
         if f.smooth {
@@ -700,7 +748,14 @@ impl Frame {
             from: Vec3::ZERO,
             dir,
         };
+        (ray, hit)
+    }
+
+    /// What the renderer would find there.
+    fn look(&self, stage: &Stage, m: &Material, want: Want, u: f32, v: f32, size: u32) -> Look {
+        let (ray, hit) = self.meet(stage, u, v, size);
         let s = stage.surface(&ray, &hit);
+        let f = &stage.faces[self.tri as usize];
         let shade = match m.occlusion_texture {
             Some(t) if want.shade => stage.data(&t, crate::stage::uv_at(f, &hit)).x,
             _ => 1.0,
@@ -708,9 +763,10 @@ impl Frame {
         let strong = m.emission_strength;
         Look {
             color: s.color,
-            alpha: stage.cover(&hit, dir),
+            alpha: stage.cover(&hit, ray.dir),
             metal: [shade, s.roughness, s.metallic],
-            normal: self.turned(&s),
+            // The varnish lies over the relief, so its normal is the one without.
+            normal: self.turned(s.coat_normal, s.normal),
             glow: if strong > 0.0 {
                 s.emission / strong
             } else {
@@ -722,17 +778,14 @@ impl Frame {
         }
     }
 
-    /// The normal as the map sees it.
-    fn turned(&self, s: &Surface) -> Vec3 {
+    /// The normal `n` as the map sees it where the surface without its relief faces `base`.
+    pub fn turned(&self, base: Vec3, n: Vec3) -> Vec3 {
         let Some((right, up)) = self.ways else {
             return Vec3::Z;
         };
-        // The varnish lies over the relief, so its normal is the one without.
-        let base = s.coat_normal;
         let right = (right - base * right.dot(base)).normalize_or_zero();
         let hand = base.cross(right).dot(up).signum();
         let up = base.cross(right) * hand;
-        let n = s.normal;
         Vec3::new(n.dot(right), n.dot(up), n.dot(base).max(0.01)).normalize_or(Vec3::Z)
     }
 }

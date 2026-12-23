@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The window: its state, what goes where, and how keys, menus and buttons become commands.
 
+use crate::baking::Baking;
 use crate::brush::Brushes;
 use crate::chrome;
 use crate::control::Control;
@@ -95,7 +96,7 @@ type Opened = Result<Session, String>;
 enum Worked {
     /// What the file could not keep.
     Exported(Result<Vec<String>, String>),
-    Baked(Result<Baked, String>),
+    Baked(Result<Box<Baked>, String>),
 }
 
 pub struct App {
@@ -143,6 +144,8 @@ pub struct App {
     loading: Option<(PathBuf, Receiver<Opened>)>,
     /// Work on another thread, and what to say meanwhile.
     working: Option<(String, Receiver<Worked>)>,
+    /// What the window for making pictures asks for, and is making.
+    pub baking: Baking,
     /// A value that is being dragged, to keep once it is let go.
     pending: Option<(&'static str, Value)>,
     toasts: Vec<Toast>,
@@ -229,6 +232,7 @@ impl App {
             asking: None,
             loading: None,
             working: None,
+            baking: Baking::default(),
             pending: None,
             toasts: Vec::new(),
             leaving: false,
@@ -396,11 +400,7 @@ impl App {
             "file.save" | "ui.saveAs" => self.ask(&ctx, Ask::Save),
             "file.import" => self.ask(&ctx, Ask::Import),
             "file.export" => self.ask(&ctx, Ask::Export),
-            "object.bake" => {
-                let job = self.session.baking(1024);
-                let work = move || Worked::Baked(job.run().map_err(|e| e.0));
-                self.work(tr("Making pictures…"), work);
-            }
+            id if id.starts_with("object.bake") => self.ask_baking(id),
             "render.image" => self.render_picture(&ctx),
             "ui.home" => self.at_home = true,
             "ui.preferences" => self.dialog = Some(Dialog::Preferences),
@@ -689,13 +689,38 @@ impl App {
         self.working = Some((says, answer));
     }
 
+    /// Makes pictures with one of the commands for it.
+    pub fn bake(&mut self, id: &str, params: &Value) {
+        if self.working.is_some() {
+            return self.tell(tr("Something else is still being done"), true);
+        }
+        self.settle();
+        let job = match self.session.baking(id, params) {
+            Ok(j) => j,
+            Err(e) => return self.fail(&e.0),
+        };
+        self.baking.watch = Some(job.watch.clone());
+        let work = move || Worked::Baked(job.run().map(Box::new).map_err(|e| e.0));
+        self.work(tr("Making pictures…"), work);
+    }
+
     fn worked(&mut self, what: Option<Worked>) {
+        let asked = self.baking.watch.take().is_some();
+        if let Some(Worked::Baked(done)) = &what {
+            // Who stopped it knows.
+            if !asked {
+                return;
+            }
+            if done.is_ok() && self.dialog == Some(Dialog::Bake) {
+                self.dialog = None;
+            }
+        }
         let (warnings, good) = match what {
             Some(Worked::Exported(Ok(w))) => (w, tr("Exported")),
-            Some(Worked::Baked(Ok(b))) => match self.session.take_baked(b) {
+            Some(Worked::Baked(Ok(b))) => match self.session.take_baked(*b) {
                 Ok(_) => (
                     std::mem::take(&mut self.session.warnings),
-                    tr("The nodes are pictures now"),
+                    tr("The pictures are ready"),
                 ),
                 Err(e) => return self.fail(&e.0),
             },
@@ -834,8 +859,11 @@ impl App {
                         "preferences" => Some(Dialog::Preferences),
                         "shortcuts" => Some(Dialog::Shortcuts),
                         "about" => Some(Dialog::About),
+                        "bake" => Some(Dialog::Bake),
                         _ => {
-                            return Err("“dialog” is preferences, shortcuts, about or empty".into())
+                            return Err(
+                                "“dialog” is preferences, shortcuts, about, bake or empty".into()
+                            )
                         }
                     }
                 }
@@ -1228,7 +1256,7 @@ impl App {
         let (undo, redo) = self.session.history();
         for (id, icon, what) in [("edit.redo", "redo", redo), ("edit.undo", "undo", undo)] {
             let says = match what {
-                Some(w) => format!("{}: {}", tr(menu_word(id)), tr(w)),
+                Some(w) => format!("{}: {}", tr(menu_word(id)), tr(w).trim_end_matches('…')),
                 None => tr(menu_word(id)),
             };
             end.add_enabled_ui(what.is_some(), |ui| {
@@ -1535,7 +1563,8 @@ impl App {
             let name = path.file_name().unwrap_or_default().to_string_lossy();
             all.push((trf("Opening {}…", &[&name]), false));
         }
-        if let Some((says, _)) = &self.working {
+        let shown = self.dialog == Some(Dialog::Bake);
+        if let Some((says, _)) = self.working.as_ref().filter(|_| !shown) {
             all.push((says.clone(), false));
         }
         if all.is_empty() {

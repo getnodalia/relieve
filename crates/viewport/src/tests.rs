@@ -857,3 +857,36 @@ fn relief_leans_the_surface_in_the_view() {
     assert!(down > flat + 5 && up < flat - 5, "{down} {flat} {up}");
     assert!((up - turned).abs() <= 2, "{up} {turned}");
 }
+
+#[test]
+fn a_picture_of_shade_keeps_the_light_of_the_world_off() {
+    let Some(gpu) = device() else {
+        eprintln!("skipped: this machine has no GPU, not even one in software");
+        return;
+    };
+    let mut board = Board::new(gpu);
+    let image = board.scene.images[0].id;
+    let spots = board.spots();
+    board.scene.world.horizon = Vec3::ONE;
+    let m = &mut board.scene.materials[0];
+    m.base_color = Vec3::splat(0.5);
+    m.emission = Vec3::ZERO;
+    let open = board.picture();
+    board.scene.materials[0].occlusion_texture = Some(relieve_scene::Texture {
+        image,
+        ..Default::default()
+    });
+    let shaded = board.picture();
+    let linear = |v: u8| ((f32::from(v) / 255.0 + 0.055) / 1.055).powf(2.4);
+    let mut seen = 0;
+    for (i, s) in spots.iter().enumerate() {
+        // It goes from left to right in sixteen steps.
+        let red = (s.uv.x * 16.0 - 0.5) * 16.0 / 255.0;
+        let (a, b) = (linear(open[i * 4 + 1]), linear(shaded[i * 4 + 1]));
+        if (0.1..0.9).contains(&s.uv.x) && a > 0.05 {
+            assert!((b / a - red).abs() < 0.06, "{i}: {b} of {a} for {red}");
+            seen += 1;
+        }
+    }
+    assert!(seen > 20, "{seen}");
+}

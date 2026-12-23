@@ -857,12 +857,13 @@ impl Painter {
                 (of.rough_metal_texture, false),
                 (of.normal_texture, false),
                 (of.emission_texture, true),
+                (of.occlusion_texture, false),
             ];
             let views = textures.map(|(t, color)| {
                 let image = scene.image(t?.image)?;
                 self.pictures.get(&self.gpu, image, color).cloned()
             });
-            let has = [0, 1, 2, 3].map(|i| views[i].is_some());
+            let has = [0, 1, 2, 3, 4].map(|i| views[i].is_some());
             let code = Code::new(&of);
             let shown: &[Shown] = code.as_ref().map_or(&[], |c| &c.pictures);
             let extra: Vec<_> = shown
@@ -1023,7 +1024,7 @@ fn is_clear(m: &Material) -> bool {
 /// them, so what is tinted or cloudy looks about right for things of this size.
 const ACROSS: f32 = 0.3;
 
-fn skin_of(m: &Material, has: [bool; 4]) -> Skin {
+fn skin_of(m: &Material, has: [bool; 5]) -> Skin {
     let bounce = ((m.ior - 1.0) / (m.ior + 1.0)).powi(2);
     let mut s = Skin::zeroed();
     // Glass lets the most through where it is not tinted by its own colour.
@@ -1035,7 +1036,8 @@ fn skin_of(m: &Material, has: [bool; 4]) -> Skin {
     let alpha = m.alpha * covers;
     s.base = f4(m.base_color * deep, alpha);
     s.deep = f4(deep, m.emission_strength);
-    s.more = [covers, m.nodes.depth, 0.0, 0.0];
+    let has = has.map(|h| f32::from(u8::from(h)));
+    s.more = [covers, m.nodes.depth, has[4], 0.0];
     let mode = match m.alpha_mode {
         _ if is_clear(m) => 2.0,
         AlphaMode::Mask(_) => 1.0,
@@ -1045,12 +1047,13 @@ fn skin_of(m: &Material, has: [bool; 4]) -> Skin {
     s.rough = [m.roughness, m.metallic, bounce, m.normal_strength];
     s.coat = [m.coat, m.coat_roughness, 0.0, 0.0];
     s.sheen = f4(m.sheen, m.sheen_roughness);
-    s.has = has.map(|h| f32::from(u8::from(h)));
+    s.has = [has[0], has[1], has[2], has[3]];
     let all = [
         m.base_texture,
         m.rough_metal_texture,
         m.normal_texture,
         m.emission_texture,
+        m.occlusion_texture,
     ];
     for (i, t) in all.into_iter().enumerate() {
         let t = t.unwrap_or_default();

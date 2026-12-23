@@ -49,6 +49,8 @@ no account and no cloud. It is at an early stage: see [what is missing](#not-yet
 - **Sculpting.** Eight brushes that follow the surface (draw, clay, inflate, smooth, flatten, pinch,
   crease and grab), mirrored on the sides you choose, and any mesh made again with even faces to
   sculpt on.
+- **Light meshes that look fine.** Shade, light and the detail of a finer mesh become pictures on a
+  light one, for games, the web and anything else that reads glTF.
 - **Real sizes.** Scenes in millimetres, centimetres, metres, inches or feet, a ruler in the view,
   and the area, volume, lengths and angles of what is selected.
 - **Views.** A GPU view (solid, material preview) and a path tracer on the CPU for the rendered view

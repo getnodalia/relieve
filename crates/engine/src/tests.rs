@@ -498,7 +498,10 @@ fn no_command_breaks_whatever_it_is_given() {
                 .param_names()
                 .chain(c.open.then_some(extra).into_iter().flatten())
                 .collect();
-            let mut tries = vec![json!({}), json!(null), json!(3)];
+            let mut tries = vec![json!({})];
+            if !names.contains(&"paths") {
+                tries.extend([json!(null), json!(3)]);
+            }
             for n in &names {
                 tries.extend(odd.iter().map(|o| json!({ *n: o })));
             }
@@ -507,6 +510,14 @@ fn no_command_breaks_whatever_it_is_given() {
                 if let Some(v) = p.get_mut("path") {
                     if v.as_str().is_some_and(|v| !v.is_empty()) {
                         *v = json!(scratch.join("junk").to_string_lossy());
+                    }
+                }
+                // Gathering light takes long at the sizes that are usual.
+                if names.contains(&"paths") {
+                    for (n, small) in [("size", 16), ("paths", 4)] {
+                        if let Some(o) = p.as_object_mut() {
+                            o.entry(n).or_insert(json!(small));
+                        }
                     }
                 }
                 let mut s = start();
@@ -1002,7 +1013,9 @@ fn nodes_become_pictures_and_come_back() {
     run(&mut s, "edit.undo", json!({}));
     assert!(!s.material().unwrap().nodes.is_plain());
     // Done elsewhere it is one step too, unless something changed meanwhile.
-    let (job, late) = (s.baking(32), s.baking(32));
+    let size = json!({"size": 32});
+    let job = s.baking("object.bake", &size).unwrap();
+    let late = s.baking("object.bake", &size).unwrap();
     s.take_baked(job.run().unwrap()).unwrap();
     assert!(s.material().unwrap().nodes.is_plain());
     run(&mut s, "edit.undo", json!({}));
@@ -1098,4 +1111,61 @@ fn a_mesh_is_remade_to_sculpt_on() {
     run(&mut s, "mesh.remesh", json!({"detail": 8}));
     assert!(s.parts().is_empty());
     assert!(fail(&mut s, "mesh.remesh", json!({"detail": 9999})).contains("detail"));
+}
+
+#[test]
+fn shade_light_and_detail_become_pictures() {
+    let mut s = new();
+    // A coarse ball inside of a fine one, neither with a material yet.
+    let fine = run(
+        &mut s,
+        "object.add",
+        json!({"kind": "sphere", "segments": 48, "rings": 24}),
+    );
+    let coarse = run(
+        &mut s,
+        "object.add",
+        json!({"kind": "sphere", "segments": 8, "rings": 6}),
+    );
+    let (fine, coarse) = (fine["object"].clone(), coarse["object"].clone());
+    let small = json!({"size": 32, "paths": 8});
+    // One alone has nothing to take after.
+    assert!(s.execute("object.bakeDetail", &small).is_err());
+    assert!(s
+        .execute("object.bakeShade", &json!({"distance": -1}))
+        .is_err());
+    assert!(s.execute("object.bakeShade", &json!({"paths": 1})).is_err());
+    run(
+        &mut s,
+        "object.add",
+        json!({"kind": "torus", "location": [5, 0, 0]}),
+    );
+    let r = run(&mut s, "object.bakeShade", small.clone());
+    assert_eq!(r["pictures"], 1);
+    let m = s.material().unwrap();
+    assert!(m.occlusion_texture.is_some() && m.normal_texture.is_none());
+    run(&mut s, "object.bakeShade", small.clone());
+    assert_eq!(s.scene().images.len(), 1, "the one before is gone");
+
+    run(&mut s, "select.objects", json!({"objects": [fine, coarse]}));
+    run(&mut s, "object.bakeDetail", small.clone());
+    let m = s.material().unwrap();
+    assert!(m.normal_texture.is_some());
+    let named = s.history().0;
+    assert_eq!(named, Some("Detail from finer meshes…"));
+
+    let job = s.baking("object.bakeLight", &small).unwrap();
+    let watch = job.watch.clone();
+    s.take_baked(job.run().unwrap()).unwrap();
+    assert_eq!(watch.share(), 1.0);
+    let m = s.material().unwrap();
+    assert!(m.emission.max_element() > 0.0 && m.base_color == Vec3::ZERO);
+    run(&mut s, "edit.undo", json!({}));
+    assert!(s.material().unwrap().normal_texture.is_some());
+    let job = s.baking("object.bakeLight", &small).unwrap();
+    job.watch
+        .stop
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    assert!(job.run().is_err());
+    assert!(s.baking("object.add", &small).is_err());
 }

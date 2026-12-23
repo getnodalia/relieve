@@ -1,6 +1,6 @@
 # Parity matrix
 
-Matrix revision: 11 · Reviewed: 2026-12-23 · App version at review: 0.1.0
+Matrix revision: 12 · Reviewed: 2026-12-23 · App version at review: 0.1.0
 Method version: 1 · Targets: Blender (its user manual); no file or screen of it was compared
 Platforms verified: Linux (software rendering, no physical GPU)
 
@@ -26,6 +26,7 @@ programs, 4 an independent reference. No percentages are claimed at this revisio
 | Materials with textures | functional | `material.*` | 1 | varnish, sheen, tinted glass and even smoke, checked against known results; no pictures for varnish, sheen or smoke |
 | Material nodes | functional | `node.*`, `material.ready` | 1 | nineteen kinds and twelve ready-made materials; the path tracer and the GPU view gave the same numbers for each kind; no groups, no curves; files of other programs get pictures of what they make |
 | Nodes to pictures | functional | `object.bake`, `file.export` (`pictures`) | 1 | colour, opacity, roughness, metal, relief and light; a test holds the renders of one material before and after to 3 % on a ball and a box; the twelve ready-made ones were compared by eye; a written file had no error in the glTF validator and opened in three.js; varnish and fuzz become one number, and an OBJ gets the mean roughness and metal |
+| Shade, light and detail to pictures | functional | `object.bakeShade`, `object.bakeLight`, `object.bakeDetail`, the window “Make pictures” | 1 | shade by a wall within 0.03 of the exact value; pictures of light within 4 % of the render; the relief taken from waves within 3° of theirs, and from a ball within 6°; a written file had no error in the glTF validator; no cage to say where the finer surface is looked for, and glTF files carry no tangents, so a reader makes its own |
 | Lights, cameras, sky | functional | `light.*`, `camera.*`, `world.set`, `world.picture` | 1 | the working view shows no shadows from the sky |
 | Units and measuring | functional | `scene.units`, `measure`, `transform.size`, the ruler | 1 | lengths only: angles are always degrees; the ruler's marks are not kept in the scene |
 | GPU view | functional | the window | 1 | not tried on a physical GPU |
@@ -45,10 +46,12 @@ programs, 4 an independent reference. No percentages are claimed at this revisio
 | Job | State |
 |---|---|
 | Model from a primitive, give it materials and render a still | tried in the window on our own scenes |
+| Sculpt a model, make a light one of it and hand it on with its detail | tried in the window with one model of 161 000 faces; the light one of 2 488 opened in three.js with its relief and shade |
 | Import a model from another program, edit and export it | import and export tried with 1289 downloaded models, editing them only by script |
 
 ## Revision history
 
+- 2026-12-23, revision 12: shade, light and the detail of finer meshes as pictures.
 - 2026-12-23, revision 11: sculpting, and meshes made again with even faces.
 - 2026-12-23, revision 10: pinning and relaxing in the texture map.
 - 2026-12-23, revision 9: nodes to pictures, and lone specks no longer leave squares in cleaned pictures.

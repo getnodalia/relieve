@@ -69,8 +69,8 @@ pub(crate) struct Skin {
     pub coat: F4,
     pub sheen: F4,
     pub has: F4,
-    pub turn: [F4; 4],
-    pub shift: [F4; 4],
+    pub turn: [F4; 5],
+    pub shift: [F4; 5],
     pub deep: F4,
     pub more: F4,
 }
@@ -189,7 +189,7 @@ impl Gpu {
         );
         let thing = group("thing", &[uniform(0, true)]);
         let mut entries = vec![uniform(0, false)];
-        for i in 0..4 {
+        for i in 0..5 {
             entries.push(texture(1 + i * 2, true));
             entries.push(sampler(2 + i * 2));
         }

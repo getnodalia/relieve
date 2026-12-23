@@ -14,6 +14,7 @@ pub use cmd::{command, commands, write_out, Command, Needs};
 pub use measure::{between, Amount, Reading};
 pub use params::Params;
 pub use ready::{ready, Ready, READY};
+pub use relieve_render::Watch;
 pub use sample::{sample, starting, SAMPLES};
 pub use session::{Baked, Baking, Last, Mode, Session};
 

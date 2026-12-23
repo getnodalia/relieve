@@ -3,6 +3,7 @@
 3D view	Vista 3D
 A	A
 A copy apart from your file, to go on from if Relieve closes unexpectedly.	Una copia aparte de tu archivo, para seguir desde ella si Relieve se cierra de golpe.
+A light mesh looks like the finer ones around it. Select the light one last.	Una malla ligera se ve como las finas que la rodean. Selecciona la ligera en último lugar.
 A new scene	Una escena nueva
 A picture while Relieve gets ready.	Una imagen mientras Relieve se prepara.
 About Relieve	Acerca de Relieve
@@ -41,6 +42,7 @@ As it is	Tal cual
 As the system	Como el sistema
 As the theme	Como el tema
 Assign material	Asignar material
+At 0 it goes by the size of the object.	Con 0 depende del tamaño del objeto.
 At once	De golpe
 Axes	Ejes
 Axis	Eje
@@ -53,6 +55,7 @@ Before	Antes
 Behind the scene	Detrás de la escena
 Bend	Curvar
 Besides the scene	Además de la escena
+Best	La mejor
 Bevel	Bisel
 Bevel edges	Biselar aristas
 Board	Tabla
@@ -100,12 +103,14 @@ Color	Color
 Color or place	Color o lugar
 Color ramp	Rampa de color
 Colors	Colores
+Colors too	También colores
 Colours, language and size of the window.	Los colores, el idioma y el tamaño de la ventana.
 Combine solids	Combinar sólidos
 Concrete	Hormigón
 Cone	Cono
 Contrast	Contraste
 Copies	Copias
+Corners and folds get darker wherever the scene goes, at no cost.	Los rincones y pliegues se oscurecen vaya donde vaya la escena, sin coste.
 Counts in the status bar	Recuento en la barra de estado
 Crease	Surcar
 Cube	Cubo
@@ -124,6 +129,7 @@ Delete material	Eliminar material
 Delete nodes	Borrar nodos
 Depth	Profundidad
 Detail	Detalle
+Detail from finer meshes…	Detalle de mallas más finas…
 Difference	Diferencia
 Direction	Dirección
 Disorder	Desorden
@@ -136,6 +142,7 @@ Divisions	Divisiones
 Do not save	No guardar
 Does	Operación
 Done	Dejarlo así
+Draft	Borrador
 Drag from a dot to link nodes, to nothing to add one. Drag a number to change it. X deletes.	Arrastra desde un punto para unir nodos, o al vacío para añadir uno. Arrastra un número para cambiarlo. X borra.
 Drag to sculpt. Shift smooths, Ctrl does the opposite, [ and ] change the size. Alt turns the view.	Arrastra para esculpir. Mayús suaviza, Ctrl hace lo contrario, [ y ] cambian el tamaño. Alt gira la vista.
 Draw	Dibujar
@@ -183,6 +190,8 @@ Flip up and down	Voltear de arriba abajo
 Focal length	Distancia focal
 Focus	Enfoque
 For smoke or fog in the air, set Refraction to 1.	Para humo o niebla en el aire, pon Refracción a 1.
+For {} meshes	Para {} mallas
+For “{}”	Para «{}»
 Forget	Olvidar
 Forget recent files	Olvidar los archivos recientes
 Forward	Hacia delante
@@ -193,6 +202,8 @@ From	Desde
 From the front, the top and the other sides there is no perspective, as in drawings.	Desde delante, desde arriba y desde los otros lados no hay perspectiva, como en los planos.
 From the middle	Desde el centro
 From the nodes	De los nodos
+From {} meshes to “{}”	De {} mallas a «{}»
+From “{}” to “{}”	De «{}» a «{}»
 Front	Delante
 G moves, R turns, S scales. Tab goes into the mesh. Middle button turns the view.	G mueve, R gira, S escala. Tab entra en la malla. El botón central gira la vista.
 Getting things ready…	Preparándolo todo…
@@ -200,6 +211,7 @@ Give this a material to work on its nodes	Dale un material para trabajar en sus 
 Glass	Cristal
 Glow	Brillo
 Go on where you were?	¿Seguir donde lo dejaste?
+Good	Buena
 Grab	Agarrar
 Gradient	Degradado
 Greater than	Mayor que
@@ -264,6 +276,7 @@ Levels	Niveles
 Light	Luz
 Light background	Claro
 Light goes straight through, as in a window or a bubble.	La luz pasa recta, como en una ventana o una pompa.
+Light into a picture…	Luz a una imagen…
 Light theme	Claro
 Lighten	Aclarar
 Limestone	Caliza
@@ -276,6 +289,7 @@ Long	Largo
 Look for updates	Buscar actualizaciones
 Loop cut	Corte en bucle
 Make patterns with nodes	Crear patrones con nodos
+Make pictures	Crear imágenes
 Making pictures…	Creando imágenes…
 Marble	Mármol
 Margin	Margen
@@ -456,11 +470,13 @@ See through	Ver a través
 See-through	Transparente
 Segments	Segmentos
 Select	Seleccionar
+Select a mesh first	Selecciona antes una malla
 Select a mesh to see its material	Selecciona una malla para ver su material
 Select a mesh to see its modifiers	Selecciona una malla para ver sus modificadores
 Select a mesh to see its texture map	Selecciona una malla para ver su mapa de textura
 Select an edge loop	Seleccionar un bucle de aristas
 Select an object to see its properties	Selecciona un objeto para ver sus propiedades
+Select the finer meshes too	Selecciona también las mallas finas
 Separate	Separar
 Set camera	Ajustar cámara
 Set light	Ajustar luz
@@ -478,7 +494,9 @@ Set world	Ajustar mundo
 Set world picture	Ajustar imagen del mundo
 Shade	Sombreado
 Shade flat	Sombreado plano
+Shade into a picture…	Sombra a una imagen…
 Shade smooth	Sombreado suave
+Shade too	También sombra
 Shading	Sombreado
 Shape	Forma
 Sharp above	Marcada a partir de
@@ -506,6 +524,7 @@ Smooth	Suavizar
 Smooth vertices	Suavizar vértices
 Soft	Suave
 Soft edge	Borde suave
+Soft shade	Sombra
 Softness	Suavidad
 Solid	Sólido
 Something else is still being done	Todavía se está haciendo otra cosa
@@ -523,6 +542,7 @@ Start with	Empezar con
 Step to move	Salto al mover
 Step to turn	Salto al girar
 Step, in sizes	Paso, en tamaños
+Stop	Parar
 Stop here	Parar aquí
 Strength	Fuerza
 Study in stone	Estudio en piedra
@@ -544,8 +564,9 @@ The 3D view needs a graphics card with Vulkan, Metal, DirectX 12 or OpenGL	La vi
 The desktop's	Los del escritorio
 The faces are too large for this brush: remake the mesh with more	Las caras son demasiado grandes para este pincel: rehaz la malla con más
 The lens of the view	El objetivo de la vista
+The light that falls on it now stays on it, without any lamps.	La luz que recibe ahora se queda en ella, sin necesidad de lámparas.
 The mesh has no texture map yet, so pictures do not show.	La malla aún no tiene mapa de textura, así que las imágenes no se ven.
-The nodes are pictures now	Los nodos ya son imágenes
+The pictures are ready	Las imágenes están listas
 The render broke inside	El render se rompió por dentro
 The rest of the piece follows	El resto de la pieza acompaña
 The same goes for a drag with Alt. With Shift it does the other one.	Lo mismo hace arrastrar con Alt. Con Mayús hace lo otro.
@@ -577,7 +598,7 @@ Triangulate	Triangular
 Tube	Tubo
 Turn	Giro
 Turn around what is selected	Girar alrededor de lo seleccionado
-Turn nodes into pictures	Convertir nodos en imágenes
+Turn nodes into pictures…	Convertir nodos en imágenes…
 Turn off	Apagar
 Turn on	Encender
 Turn the view	Girar la vista
@@ -614,6 +635,7 @@ Waves	Ondas
 Website	Sitio web
 Weld	Soldar
 What the New command starts with. The cube comes with a light and a camera.	Con qué empieza la orden Nuevo. El cubo viene con una luz y una cámara.
+What the nodes of its materials make becomes pictures that any program reads.	Lo que hacen los nodos de sus materiales pasa a imágenes que lee cualquier programa.
 What the view shows besides the scene.	Lo que la vista enseña además de la escena.
 Wheel	Rueda
 When Relieve starts	Al abrir Relieve
@@ -662,6 +684,8 @@ it has no data	no tiene datos
 it is neither PNG nor JPEG	no es ni PNG ni JPEG
 leave edit mode first	sal antes del modo de edición
 leave edit mode to apply modifiers	sal del modo de edición para aplicar modificadores
+no mesh to make pictures for	no hay ninguna malla para la que crear imágenes
+nothing finer was found near “{}”; bring them together or look farther	no hay nada más fino cerca de «{}»; júntalas o busca más lejos
 nothing is selected	no hay nada seleccionado
 nothing selected has a material with nodes	nada de lo seleccionado tiene un material con nodos
 nothing selected is in that piece of the map	nada de lo seleccionado está en esa pieza del mapa
@@ -671,6 +695,7 @@ one of the objects has no size	uno de los objetos no tiene tamaño
 one of them is flat	uno de los dos es plano
 one of them passes through itself, so its inside cannot be told from its outside	uno de los dos se atraviesa a sí mismo y no se distingue su interior del exterior
 only a mesh can have a material; select one	solo una malla puede tener material; selecciona una
+pictures of light cannot hold what “{}” mirrors or lets through	las imágenes de luz no pueden guardar lo que «{}» refleja o deja pasar
 select a mesh first	selecciona antes una malla
 select an object first	selecciona antes un objeto
 select at least one edge to bevel	selecciona al menos una arista que biselar
@@ -682,6 +707,7 @@ select only some of the faces	selecciona solo algunas de las caras
 select the children first and the parent last	selecciona primero los hijos y al final el padre
 select the edge the cut goes through	selecciona la arista por la que pasa el corte
 select the faces that should have it	selecciona las caras que deben tenerlo
+select the finer meshes first and the one that gets their detail last	selecciona primero las mallas finas y al final la que recibe su detalle
 select two or more meshes	selecciona dos mallas o más
 select two or more meshes to join them	selecciona dos o más mallas para unirlas
 that is not a camera	eso no es una cámara
@@ -721,6 +747,7 @@ the width must be greater than zero	el ancho debe ser mayor que cero
 the “{}” part was left out	se dejó fuera la parte «{}»
 there are unsaved changes; save them, or give “discard”: true	hay cambios sin guardar
 there is no camera	no hay ninguna cámara
+there is no finer mesh to take the detail from	no hay ninguna malla fina de la que tomar el detalle
 there is no picture	no hay ninguna imagen
 there is no such edge	no existe esa arista
 there is no such node	no existe ese nodo
@@ -734,6 +761,7 @@ this only works on meshes; select one	esto solo funciona con mallas; selecciona 
 what is flat cannot be made thicker, nor the other way	lo que es plano no puede ganar grosor, ni al revés
 without its own {}	sin su propio eje {}
 without {}	sin {}
+{} % of “{}” has nothing finer near it, and took after what is around	El {} % de «{}» no tiene nada más fino cerca y se ha rellenado con lo de alrededor
 {} ({})	{} ({})
 {} are not supported yet and were left out	{}: aún no se admiten y se dejaron fuera
 {} edges selected	{} aristas seleccionadas
@@ -752,6 +780,7 @@ without {}	sin {}
 “{}” changes with where it is seen from; its pictures show it from in front	«{}» cambia según desde dónde se mira; sus imágenes lo muestran de frente
 “{}” has changes that are not saved. They will be lost if you go on.	«{}» tiene cambios sin guardar. Se perderán si sigues.
 “{}” has nothing to work on	«{}» no tiene nada que hacer
+“{}” has the same shade all over, so it needs no picture	«{}» tiene la misma sombra por todas partes, así que no necesita imagen
 “{}” is not a PNG or JPEG picture	«{}» no es una imagen PNG o JPEG
 “{}” is outside the folder of the file	«{}» está fuera de la carpeta del archivo
 “{}” needs a selected mesh	«{}» necesita una malla seleccionada

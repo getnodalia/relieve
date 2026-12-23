@@ -166,15 +166,6 @@ pub(super) const LIST: &[Command] = &[
     )
     .adjustable(),
     edit(
-        "object.bake",
-        "Turn nodes into pictures",
-        "Object",
-        "",
-        Needs::Objects,
-        "size: how many pixels wide the pictures are (1024)",
-        bake,
-    ),
-    edit(
         "light.set",
         "Set light",
         "",
@@ -449,20 +440,6 @@ fn together(s: &Session) -> Result<Together, EngineError> {
     }
     let main = ((*main.mesh).clone(), slots(&main.slots));
     Ok(Together { id, main, others })
-}
-
-/// Gives the selected objects ordinary materials that look as their nodes make them.
-fn bake(s: &mut Session, p: Params<'_>) -> Done {
-    let size = super::file::pictures(p, "size", 1)?;
-    let baked = match s.baked.take() {
-        Some(b) => b,
-        None => s.baking(size).run()?,
-    };
-    let before = s.scene().images.len();
-    let pictures = baked.scene.images.len().saturating_sub(before);
-    *s.scene_mut() = baked.scene;
-    s.warnings = baked.warnings;
-    Ok(json!({ "pictures": pictures, "warnings": s.warnings }))
 }
 
 fn join(s: &mut Session, _: Params<'_>) -> Done {

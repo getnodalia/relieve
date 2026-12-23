@@ -27,6 +27,8 @@ pub enum Dialog {
     /// There is a safety copy from a time that did not end well.
     Recover(PathBuf),
     Render,
+    /// Shade, light and detail into pictures.
+    Bake,
 }
 
 /// The final picture.
@@ -59,10 +61,12 @@ impl App {
                 Dialog::Unsaved(_) => tr("Save the changes?"),
                 Dialog::Recover(_) => tr("Go on where you were?"),
                 Dialog::Render => tr("Render"),
+                Dialog::Bake => tr("Make pictures"),
             };
             let size = match &dialog {
                 Dialog::Preferences | Dialog::Shortcuts => large,
                 Dialog::Render => vec2(980.0, 680.0).min(room),
+                Dialog::Bake => crate::baking::SIZE.min(room),
                 _ => vec2(about::measures::WIDTH.min(room.x), 0.0),
             };
             ui.set_width(size.x);
@@ -75,6 +79,7 @@ impl App {
                 Dialog::Unsaved(then) => self.unsaved(ui, look, then),
                 Dialog::Recover(path) => self.recover_page(ui, look, path),
                 Dialog::Render => self.render_window(ui, look),
+                Dialog::Bake => self.baking_page(ui, look),
             };
             if size.y > 0.0 {
                 let left = vec2(size.x, size.y - 40.0);
@@ -88,22 +93,21 @@ impl App {
             }
             shut
         });
+        // Asked first, for asking whether to close takes the key away.
+        let escape =
+            ctx.input(|i| i.key_pressed(egui::Key::Escape)) && r.is_top_modal && !r.any_popup_open;
         // A click outside does not throw a render away.
         let out = r.should_close()
-            && !matches!(
-                dialog,
-                Dialog::Render | Dialog::Unsaved(_) | Dialog::Recover(_)
-            );
-        let escape = ctx.input(|i| i.key_pressed(egui::Key::Escape))
-            && !egui::Popup::is_any_open(ctx)
-            && !matches!(
+            && matches!(
                 dialog,
                 Dialog::Preferences | Dialog::Shortcuts | Dialog::About
             );
         if (r.inner || out || escape) && self.dialog.as_ref() == Some(&dialog) {
             self.dialog = None;
-            if dialog == Dialog::Render {
-                self.render = None;
+            match dialog {
+                Dialog::Render => self.render = None,
+                Dialog::Bake => self.baking.stop(),
+                _ => {}
             }
         }
     }
