@@ -543,3 +543,308 @@ fn a_picture_around_the_scene_looks_as_in_the_render() {
         );
     }
 }
+
+/// A board of four metres turned and stretched, seen from above, with what a node gives as its glow
+/// in the dark.
+struct Board {
+    scene: Scene,
+    at: Transform,
+    view: View,
+    painter: Painter,
+    gpu: (wgpu::Device, wgpu::Queue),
+}
+
+const WIDE: u32 = 96;
+
+impl Board {
+    fn new(gpu: (wgpu::Device, wgpu::Queue)) -> Board {
+        use relieve_scene::{Material, ToneMap, World, WorldKind};
+        let mut scene = Scene::new();
+        let mut png = std::io::Cursor::new(Vec::new());
+        image::RgbaImage::from_fn(16, 16, |x, y| {
+            image::Rgba([x as u8 * 16, y as u8 * 16, 128, 255 - x as u8 * 8])
+        })
+        .write_to(&mut png, image::ImageFormat::Png)
+        .unwrap();
+        scene.add_image("squares.png", png.into_inner());
+        scene.world = World {
+            kind: WorldKind::Flat,
+            horizon: Vec3::ZERO,
+            ..World::default()
+        };
+        scene.render.tone = ToneMap::Standard;
+        scene.add_material(Material {
+            base_color: Vec3::ZERO,
+            roughness: 1.0,
+            ..Material::default()
+        });
+        let mut d = MeshData::new(relieve_mesh::grid(4.0, 4.0, 1, 1));
+        d.slots = vec![Some(scene.materials[0].id)];
+        let at = Transform {
+            location: Vec3::new(0.1, -0.05, 0.2),
+            rotation: Vec3::new(0.2, -0.15, 0.4),
+            scale: Vec3::new(1.4, 1.1, 1.0),
+        };
+        scene.add("Board", ObjectKind::Mesh(d), at, None);
+        let eye = Eye {
+            distance: 2.6,
+            pitch: 1.35,
+            ..Eye::default()
+        };
+        let view = eye.view(Vec2::splat(WIDE as f32));
+        let painter = Painter::new(gpu.0.clone(), gpu.1.clone());
+        Board {
+            scene,
+            at,
+            view,
+            painter,
+            gpu,
+        }
+    }
+
+    fn picture(&mut self) -> Vec<u8> {
+        let order = Order {
+            scene: &self.scene,
+            view: &self.view,
+            scale: 1.0,
+            shading: Shading::Material,
+            colors: COLORS,
+            selected: &[],
+            cage: None,
+            marks: &Marks::default(),
+            grid: false,
+            plane: [Vec3::X, Vec3::Y],
+            through: false,
+        };
+        let mut ev = Evaluator::default();
+        self.painter.paint(&mut ev, &order);
+        while self.painter.busy() {
+            std::thread::sleep(std::time::Duration::from_millis(2));
+            self.painter.paint(&mut ev, &order);
+        }
+        let (t, _) = self.painter.paint(&mut ev, &order);
+        read(&self.gpu.0, &self.gpu.1, &t.clone())
+    }
+
+    /// Where the middle of each pixel is, for nodes.
+    fn spots(&self) -> Vec<relieve_scene::nodes::Spot> {
+        let place = self.at.matrix();
+        let back = place.inverse();
+        let n = back.transpose().transform_vector3(Vec3::Z).normalize();
+        (0..WIDE * WIDE)
+            .map(|i| {
+                let p = Vec2::new((i % WIDE) as f32 + 0.5, (i / WIDE) as f32 + 0.5);
+                let (from, dir) = self.view.ray(p);
+                let t = (place.w_axis.truncate() - from).dot(n) / dir.dot(n);
+                let object = back.transform_point3(from + dir * t);
+                relieve_scene::nodes::Spot {
+                    uv: object.truncate() * 0.25 + 0.5,
+                    object,
+                    whole: Vec3::new(object.x * 0.25 + 0.5, object.y * 0.25 + 0.5, 0.0),
+                    normal: Vec3::Z,
+                    facing: n.dot(dir),
+                }
+            })
+            .collect()
+    }
+}
+
+#[test]
+fn nodes_give_the_same_in_the_view() {
+    use relieve_scene::nodes::*;
+    let Some(gpu) = device() else {
+        eprintln!("skipped: this machine has no GPU, not even one in software");
+        return;
+    };
+    let mut board = Board::new(gpu);
+    let image = board.scene.images[0].id;
+    let pixels = board.scene.images[0].decode().unwrap();
+    let spots = board.spots();
+    let mut all: Vec<Kind> = kinds().iter().map(|k| Kind::named(k.id).unwrap()).collect();
+    all.extend(Math::ALL.map(|m| Kind::Math { how: m.0 }));
+    all.extend(Blend::ALL.map(|b| Kind::Mix { how: b.0 }));
+    all.extend(
+        [Space::Map, Space::Object, Space::Whole, Space::Normal].map(|space| Kind::Place { space }),
+    );
+    all.push(Kind::Gradient { round: true });
+    all.push(Kind::Waves { shape: Wave::Rings });
+    let stop = |at, color| Stop { at, color };
+    let stops = vec![
+        stop(0.2, Vec3::X),
+        stop(0.5, Vec3::Y),
+        stop(0.9, Vec3::new(0.2, 0.1, 0.8)),
+    ];
+    all.push(Kind::Ramp { stops, soft: true });
+    let number = |v| Vec3::splat(v);
+    for mut kind in all {
+        if let Kind::Picture { image: i, .. } = &mut kind {
+            *i = Some(image);
+        }
+        let info = kind.info();
+        for out in info.outputs {
+            let mut g = Graph::default();
+            // What is given numbers and colours gets some that change from place to place.
+            let noise = g.add(Kind::Noise, Vec2::ZERO).unwrap();
+            let place = g.add(Kind::Move, Vec2::ZERO).unwrap();
+            let node = g.node_mut(place).unwrap();
+            for (id, v) in [
+                ("turn", Vec3::new(20.0, 40.0, -30.0)),
+                ("scale", Vec3::new(0.9, 0.7, 1.0)),
+                ("move", number(0.35)),
+            ] {
+                node.values.insert(id.into(), v);
+            }
+            let n = g.add(kind.clone(), Vec2::ZERO).unwrap();
+            let link = |node, out: &str| Link {
+                node,
+                out: out.into(),
+            };
+            for s in info.inputs {
+                let from = match s.id {
+                    "place" if info.id != "picture" && info.id != "bricks" => link(place, "place"),
+                    "a" | "color" | "from" | "value" | "x" => link(noise, "color"),
+                    "amount" | "b" | "y" => link(noise, "value"),
+                    "warp" => {
+                        let node = g.node_mut(n).unwrap();
+                        node.values.insert("warp".into(), number(0.4));
+                        continue;
+                    }
+                    "hue" => {
+                        let node = g.node_mut(n).unwrap();
+                        node.values.insert("hue".into(), number(0.3));
+                        continue;
+                    }
+                    _ => continue,
+                };
+                g.link(from, Some(n), s.id).unwrap();
+            }
+            // Half of it and a little more, so that what is below nothing or above one shows too.
+            let half = g
+                .add(
+                    Kind::Mix {
+                        how: Blend::Multiply,
+                    },
+                    Vec2::ZERO,
+                )
+                .unwrap();
+            let node = g.node_mut(half).unwrap();
+            node.values.insert("amount".into(), number(1.0));
+            node.values.insert("b".into(), number(0.5));
+            g.link(link(n, out.id), Some(half), "a").unwrap();
+            let last = g.add(Kind::Mix { how: Blend::Add }, Vec2::ZERO).unwrap();
+            let node = g.node_mut(last).unwrap();
+            node.values.insert("amount".into(), number(1.0));
+            node.values.insert("b".into(), number(0.25));
+            g.link(link(half, "color"), Some(last), "a").unwrap();
+            g.link(link(last, "color"), None, "emission").unwrap();
+            let program = g.compile(&Out::ALL).unwrap();
+            board.scene.materials[0].nodes = g;
+            let live = board.picture();
+            let (mut far, mut worst) = (0, 0);
+            for (s, got) in spots.iter().zip(live.chunks(4)) {
+                let v = program.run(s, |shown, uv| {
+                    assert!(shown.image == image && !shown.nearest);
+                    smooth(&pixels, uv)
+                });
+                let v = v.get(Out::Emission).unwrap();
+                let want = v.to_array().map(|l| {
+                    let l = l.clamp(0.0, 1.0);
+                    let s = if l <= 0.0031308 {
+                        l * 12.92
+                    } else {
+                        1.055 * l.powf(1.0 / 2.4) - 0.055
+                    };
+                    (s * 255.0).round() as i32
+                });
+                let off = (0..3)
+                    .map(|i| (want[i] - i32::from(got[i])).abs())
+                    .max()
+                    .unwrap();
+                worst = worst.max(off);
+                far += usize::from(off > 3);
+            }
+            // Where a pattern jumps, a pixel may fall on either side.
+            let share = far as f32 / spots.len() as f32;
+            assert!(
+                share < 0.01,
+                "{kind:?} “{}”: {share} differ, by up to {worst}",
+                out.id
+            );
+        }
+    }
+}
+
+/// A picture between its pixels, in linear light.
+fn smooth(p: &relieve_scene::Pixels, uv: Vec2) -> glam::Vec4 {
+    let at = |x: f32, y: f32| {
+        let (x, y) = (x.rem_euclid(16.0) as usize, y.rem_euclid(16.0) as usize);
+        let c = &p.rgba[((15 - y) * 16 + x) * 4..][..4];
+        let l = |v: u8| (f32::from(v) / 255.0 + 0.055) / 1.055;
+        let l = |v: u8| {
+            if v < 11 {
+                f32::from(v) / 255.0 / 12.92
+            } else {
+                l(v).powf(2.4)
+            }
+        };
+        glam::Vec4::new(l(c[0]), l(c[1]), l(c[2]), f32::from(c[3]) / 255.0)
+    };
+    let q = uv * 16.0 - 0.5;
+    let (i, f) = (q.floor(), q - q.floor());
+    at(i.x, i.y)
+        .lerp(at(i.x + 1.0, i.y), f.x)
+        .lerp(at(i.x, i.y + 1.0).lerp(at(i.x + 1.0, i.y + 1.0), f.x), f.y)
+}
+
+#[test]
+fn relief_leans_the_surface_in_the_view() {
+    use relieve_scene::nodes::*;
+    let Some(gpu) = device() else {
+        eprintln!("skipped: this machine has no GPU, not even one in software");
+        return;
+    };
+    let mut board = Board::new(gpu);
+    let m = &mut board.scene.materials[0];
+    m.base_color = Vec3::splat(0.5);
+    m.ior = 1.0;
+    let sun = relieve_scene::Light {
+        kind: relieve_scene::LightKind::Sun { angle: 0.0 },
+        power: 3.0,
+        color: Vec3::ONE,
+    };
+    let at = Transform::looking(Vec3::new(1.0, 0.0, 1.0), Vec3::ZERO);
+    board.scene.add("Sun", ObjectKind::Light(sun), at, None);
+    let mut look = |slope: Option<f32>| {
+        // The same slope as a relief, and by turning the board itself.
+        let x = 0.35f32;
+        let o = &mut board.scene.objects[0];
+        o.transform = Transform::default();
+        let m = &mut board.scene.materials[0];
+        m.nodes = Graph::default();
+        if let Some(k) = slope {
+            let g = &mut m.nodes;
+            let space = Space::Object;
+            let a = g.add(Kind::Place { space }, Vec2::ZERO).unwrap();
+            let b = g.add(Kind::Split, Vec2::ZERO).unwrap();
+            let link = |node, out: &str| Link {
+                node,
+                out: out.into(),
+            };
+            g.link(link(a, "place"), Some(b), "from").unwrap();
+            g.link(link(b, "x"), None, "height").unwrap();
+            g.depth = k;
+        } else {
+            o.transform.rotation.y = -x.atan();
+        }
+        let px = board.picture();
+        i32::from(px[((WIDE / 2 * WIDE + WIDE / 2) * 4) as usize])
+    };
+    let (flat, up, down, turned) = (
+        look(Some(0.0)),
+        look(Some(0.35)),
+        look(Some(-0.35)),
+        look(None),
+    );
+    assert!(down > flat + 5 && up < flat - 5, "{down} {flat} {up}");
+    assert!((up - turned).abs() <= 2, "{up} {turned}");
+}

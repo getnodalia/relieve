@@ -18,7 +18,8 @@ use std::sync::Arc;
 /// What the files end in.
 pub const EXTENSION: &str = "relieve";
 const MAGIC: &[u8; 8] = b"RELIEVE\0";
-const VERSION: u32 = 1;
+/// The first that knows of nodes. Files without them still say 1, which older versions open.
+const VERSION: u32 = 2;
 const HEAD: usize = 32;
 const MAX_FILE: u64 = 8 << 30;
 
@@ -167,7 +168,8 @@ pub fn to_bytes(scene: &Scene) -> Result<Vec<u8>, FileError> {
         .map_err(|_| FileError::Damaged("the scene has too many parts to save".into()))?;
     let mut out = Vec::with_capacity(HEAD + json.len() + blob.0.len());
     out.extend(MAGIC);
-    out.extend(VERSION.to_le_bytes());
+    let plain = scene.materials.iter().all(|m| m.nodes.is_plain());
+    out.extend(if plain { 1 } else { VERSION }.to_le_bytes());
     out.extend(length.to_le_bytes());
     out.extend((blob.0.len() as u64).to_le_bytes());
     out.extend(checksum(&[&json, &blob.0]).to_le_bytes());

@@ -194,12 +194,7 @@ fn save(s: &mut Session, p: Params<'_>) -> Done {
 fn join(to: &mut Scene, from: Scene) -> Vec<ObjectId> {
     let mut ids: HashMap<u32, u32> = HashMap::new();
     // The world stays as it is, so a picture that only lit the other one is left out.
-    let used: HashSet<u32> = from
-        .materials
-        .iter()
-        .flat_map(|m| m.textures())
-        .map(|t| t.image)
-        .collect();
+    let used: HashSet<u32> = from.materials.iter().flat_map(|m| m.images()).collect();
     for i in from.images.into_iter().filter(|i| used.contains(&i.id)) {
         let bytes = std::sync::Arc::unwrap_or_clone(i.bytes);
         ids.insert(i.id, to.add_image(&i.name, bytes));
@@ -218,6 +213,7 @@ fn join(to: &mut Scene, from: Scene) -> Vec<ObjectId> {
                 Some(t)
             });
         }
+        m.nodes.renumber(|i| ids.get(&i).copied());
         ids.insert(old, to.add_material(m));
     }
     let mut parents = Vec::new();

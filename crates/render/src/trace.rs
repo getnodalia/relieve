@@ -234,7 +234,7 @@ fn path(stage: &Stage, mut ray: Ray, bounces: u32, s: &mut Sampler) -> Seen {
                         dir: a.dir,
                     };
                     let seen = clear(stage, &to, a.far * 0.9999, &within);
-                    let l = glow(stage, a.light);
+                    let l = glow(stage, a.light, a.dir);
                     add(
                         &mut light,
                         deep,
@@ -271,7 +271,7 @@ fn path(stage: &Stage, mut ray: Ray, bounces: u32, s: &mut Sampler) -> Seen {
             break;
         };
         let veil = stage.is_veil(hit.tri);
-        if veil || (!stage.is_opaque(hit.tri) && s.one() >= stage.cover(&hit)) {
+        if veil || (!stage.is_opaque(hit.tri) && s.one() >= stage.cover(&hit, ray.dir)) {
             // Straight on, as if nothing were there; a limit ends endless sheets.
             passed += 1;
             if passed > 64 {
@@ -318,7 +318,7 @@ fn path(stage: &Stage, mut ray: Ray, bounces: u32, s: &mut Sampler) -> Seen {
                 };
                 let seen = clear(stage, &ray, a.far * 0.9999 - step(outside), &within);
                 if seen != Vec3::ZERO {
-                    let l = glow(stage, a.light);
+                    let l = glow(stage, a.light, a.dir);
                     add(
                         &mut light,
                         deep,
@@ -377,10 +377,10 @@ fn goes_on(carry: &mut Vec3, s: &mut Sampler) -> bool {
     true
 }
 
-fn glow(stage: &Stage, l: Glow) -> Vec3 {
+fn glow(stage: &Stage, l: Glow, dir: Vec3) -> Vec3 {
     match l {
         Glow::Light(l) => l,
-        Glow::Face { tri, u, v } => stage.glow(tri, u, v),
+        Glow::Face { tri, u, v } => stage.glow(tri, u, v, dir),
     }
 }
 
@@ -417,7 +417,7 @@ fn clear(stage: &Stage, ray: &Ray, far: f32, within: &Within) -> Vec3 {
             left *= if stage.is_opaque(h.tri) {
                 0.0
             } else {
-                1.0 - stage.cover(&h)
+                1.0 - stage.cover(&h, ray.dir)
             };
         }
         left > 0.0

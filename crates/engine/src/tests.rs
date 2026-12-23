@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 use crate::*;
-use glam::Vec3;
-use relieve_scene::{Around, ObjectId, Scene, WorldKind};
+use glam::{Vec2, Vec3};
+use relieve_scene::{AlphaMode, Around, ObjectId, Scene, WorldKind};
 use serde_json::{json, Value};
 
 fn run(s: &mut Session, id: &str, p: Value) -> Value {
@@ -416,7 +416,11 @@ fn no_command_breaks_whatever_it_is_given() {
         &[
             ("select.objects", json!({"objects": ["Cube"]})),
             ("modifier.add", json!({"type": "bevel"})),
+            ("material.ready", json!({"kind": "rust"})),
+            ("node.add", json!({"kind": "picture"})),
             ("material.add", json!({})),
+            ("node.add", json!({"kind": "ramp"})),
+            ("node.link", json!({"from": 1})),
         ],
         &[
             ("select.objects", json!({"objects": ["Cube"]})),
@@ -794,4 +798,99 @@ fn a_picture_lights_the_world_and_goes_with_the_scene() {
     }
     assert_eq!(s.scene().world, before);
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn nodes_are_built_changed_and_undone() {
+    let mut s = Session::new(starting());
+    run(&mut s, "select.objects", json!({"objects": ["Cube"]}));
+    run(&mut s, "material.add", json!({}));
+    let id = |v: Value| v["node"].as_u64().unwrap();
+    let noise = id(run(
+        &mut s,
+        "node.add",
+        json!({"kind": "noise", "at": [10, 20], "values": {"scale": 8}}),
+    ));
+    let ramp = id(run(
+        &mut s,
+        "node.add",
+        json!({"kind": "ramp", "soft": true}),
+    ));
+    run(&mut s, "node.link", json!({"from": noise, "to": ramp}));
+    run(&mut s, "node.link", json!({"from": ramp}));
+    run(
+        &mut s,
+        "node.link",
+        json!({"from": noise, "input": "alpha"}),
+    );
+    let m = s.material().unwrap();
+    assert_eq!(m.alpha_mode, AlphaMode::Blend);
+    assert_eq!(m.nodes.surface["color"].node as u64, ramp);
+    assert_eq!(m.nodes.node(1).unwrap().values["scale"], Vec3::splat(8.0));
+
+    // What cannot be is refused and leaves everything as it was.
+    let round = fail(
+        &mut s,
+        "node.link",
+        json!({"from": ramp, "to": noise, "input": "scale"}),
+    );
+    assert!(round.contains("circle"), "{round}");
+    fail(&mut s, "node.add", json!({"kind": "soup"}));
+    fail(
+        &mut s,
+        "node.set",
+        json!({"node": noise, "values": {"salt": 1}}),
+    );
+    fail(&mut s, "node.set", json!({"node": noise, "soft": true}));
+    fail(&mut s, "node.set", json!({"node": 99}));
+    fail(&mut s, "node.unlink", json!({"input": "height"}));
+    let pic = id(run(&mut s, "node.add", json!({"kind": "picture"})));
+    fail(&mut s, "node.set", json!({"node": pic, "image": 7}));
+    fail(
+        &mut s,
+        "node.picture",
+        json!({"node": noise, "path": false}),
+    );
+
+    // A copy takes the links between its nodes along.
+    let v = run(&mut s, "node.duplicate", json!({"nodes": [noise, ramp]}));
+    let new: Vec<u32> = serde_json::from_value(v["nodes"].clone()).unwrap();
+    let copy = s.material().unwrap().nodes.node(new[1]).unwrap().clone();
+    assert_eq!(copy.links["value"].node, new[0]);
+    run(
+        &mut s,
+        "node.move",
+        json!({"nodes": new, "by": [5, 6], "surface": true}),
+    );
+    assert_eq!(s.material().unwrap().nodes.at, Vec2::new(5.0, 6.0));
+    run(&mut s, "node.remove", json!({"nodes": [noise]}));
+    let m = s.material().unwrap();
+    assert!(!m.nodes.surface.contains_key("alpha"));
+    assert!(m.nodes.node(ramp as u32).unwrap().links.is_empty());
+    run(&mut s, "edit.undo", json!({}));
+    assert!(s.material().unwrap().nodes.surface.contains_key("alpha"));
+    run(&mut s, "node.clear", json!({}));
+    assert!(s.material().unwrap().nodes.is_plain());
+}
+
+#[test]
+fn ready_made_materials_work_and_are_kept_in_files() {
+    let mut s = Session::new(starting());
+    run(&mut s, "select.objects", json!({"objects": ["Cube"]}));
+    let plain = relieve_scene::to_bytes(s.scene()).unwrap();
+    assert_eq!(plain[8], 1);
+    for r in READY {
+        run(&mut s, "material.ready", json!({"kind": r.id}));
+        let m = s.material().unwrap();
+        assert_eq!(m.name, r.label);
+        let before = m.nodes.clone();
+        let mut after = before.clone();
+        after.tidy();
+        assert_eq!(before, after, "{}", r.id);
+        assert!(!m.nodes.surface.is_empty());
+    }
+    let bytes = relieve_scene::to_bytes(s.scene()).unwrap();
+    assert_eq!(bytes[8], 2);
+    let back = relieve_scene::from_bytes(&bytes).unwrap();
+    assert_eq!(back.materials, s.scene().materials);
 }

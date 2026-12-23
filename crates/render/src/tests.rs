@@ -3,6 +3,7 @@ use crate::bvh::{Bvh, Ray, Tri};
 use crate::*;
 use glam::{Vec2, Vec3};
 use relieve_mesh::{grid, uv_sphere};
+use relieve_scene::nodes as steps;
 use relieve_scene::*;
 use std::f32::consts::PI;
 use std::sync::atomic::AtomicBool;
@@ -686,4 +687,150 @@ fn a_damaged_picture_leaves_the_plain_sky() {
     assert!(middle(&mut s, 8, 2).x > 0.1);
     s.world.picture = Some(id + 100);
     assert!(middle(&mut s, 8, 2).x > 0.1);
+}
+
+fn ruled(how: impl Fn(&mut steps::Graph)) -> Material {
+    let mut m = Material {
+        base_color: Vec3::ONE,
+        roughness: 1.0,
+        ior: 1.0,
+        ..Material::default()
+    };
+    how(&mut m.nodes);
+    m
+}
+
+fn from(node: u32, out: &str) -> steps::Link {
+    steps::Link {
+        node,
+        out: out.into(),
+    }
+}
+
+#[test]
+fn nodes_take_the_place_of_numbers() {
+    let look = |m: Material| {
+        let mut s = Scene::new();
+        flat_world(&mut s, 1.0);
+        put(&mut s, grid(20.0, 20.0, 1, 1), Transform::default(), m);
+        eye(&mut s, Vec3::new(0.0, 0.0, 3.0), 50.0);
+        middle(&mut s, 32, 64)
+    };
+    let color = |c: Vec3, input: &'static str| {
+        ruled(move |g| {
+            let n = g.add(steps::Kind::Color, Vec2::ZERO).unwrap();
+            g.node_mut(n).unwrap().values.insert("color".into(), c);
+            g.link(from(n, "color"), None, input).unwrap();
+        })
+    };
+    let c = Vec3::new(0.5, 0.25, 0.1);
+    let got = look(color(c, "color"));
+    let want = look(Material {
+        base_color: c,
+        ..ruled(|_| ())
+    });
+    for i in 0..3 {
+        near(got[i], want[i], 0.01, "a white sky on a colour");
+    }
+    let got = look(Material {
+        emission_strength: 2.0,
+        base_color: Vec3::ZERO,
+        ..color(c, "emission")
+    });
+    near(got.x, 1.0, 0.03, "what a node gives off");
+    // Half there: half its black and half the white behind it.
+    let got = look(Material {
+        alpha_mode: AlphaMode::Blend,
+        base_color: Vec3::ZERO,
+        ..color(Vec3::splat(0.5), "alpha")
+    });
+    near(got.x, 0.5, 0.1, "half of it");
+}
+
+/// How bright a surface with a relief as steep as `slope` is under a sun, straight or from `turn`.
+fn sloped(slope: f32, turn: Transform) -> f32 {
+    let mut s = Scene::new();
+    flat_world(&mut s, 0.0);
+    let m = ruled(|g| {
+        let place = g
+            .add(
+                steps::Kind::Place {
+                    space: steps::Space::Object,
+                },
+                Vec2::ZERO,
+            )
+            .unwrap();
+        let x = g.add(steps::Kind::Split, Vec2::ZERO).unwrap();
+        g.link(from(place, "place"), Some(x), "from").unwrap();
+        g.link(from(x, "x"), None, "height").unwrap();
+        g.depth = slope;
+    });
+    put(&mut s, grid(20.0, 20.0, 1, 1), turn, m);
+    // From where X grows, half way down.
+    let sun = Light {
+        kind: LightKind::Sun { angle: 0.5 },
+        power: PI,
+        color: Vec3::ONE,
+    };
+    let at = Transform::looking(Vec3::new(1.0, 0.0, 1.0), Vec3::ZERO);
+    s.add("sun", ObjectKind::Light(sun), at, None);
+    eye(&mut s, Vec3::new(0.0, 0.0, 3.0), 50.0);
+    middle(&mut s, 32, 32).x
+}
+
+#[test]
+fn relief_leans_the_surface_as_it_should() {
+    // As the surface itself leant as much: z = k x.
+    let leant = |k: f32| Transform {
+        rotation: Vec3::new(0.0, -k.atan(), 0.0),
+        ..Transform::default()
+    };
+    for k in [0.3f32, -0.3, 0.8] {
+        let want = sloped(0.0, leant(k));
+        assert!(want > 0.04);
+        near(sloped(k, Transform::default()), want, 0.03, "a slope");
+    }
+    // Seen from its back, what stands out goes away from the eye.
+    let turned = Transform {
+        rotation: Vec3::new(PI, 0.0, 0.0),
+        ..Transform::default()
+    };
+    near(
+        sloped(0.3, turned),
+        sloped(0.0, leant(-0.3)),
+        0.03,
+        "from behind",
+    );
+}
+
+#[test]
+fn a_node_that_glows_is_a_lamp() {
+    // As bright below as one that glows without nodes.
+    let look = |m: Material| {
+        let mut s = Scene::new();
+        flat_world(&mut s, 0.0);
+        put(
+            &mut s,
+            grid(20.0, 20.0, 1, 1),
+            Transform::default(),
+            ruled(|_| ()),
+        );
+        let up = Transform::at(Vec3::new(1.5, 0.0, 1.0));
+        put(&mut s, grid(0.5, 0.5, 1, 1), up, m);
+        eye(&mut s, Vec3::new(0.0, 0.0, 3.0), 50.0);
+        middle(&mut s, 32, 256).x
+    };
+    let plain = look(Material {
+        emission: Vec3::splat(8.0),
+        ..Material::default()
+    });
+    let noded = look(Material {
+        emission_strength: 16.0,
+        ..ruled(|g| {
+            let n = g.add(steps::Kind::Value, Vec2::ZERO).unwrap();
+            g.link(from(n, "value"), None, "emission").unwrap();
+        })
+    });
+    assert!(plain > 0.05);
+    near(noded, plain, 0.05, "a lamp of nodes");
 }

@@ -16,6 +16,7 @@ mod bvh;
 mod clean;
 mod film;
 mod lights;
+mod nodes;
 mod sample;
 mod shade;
 mod sky;

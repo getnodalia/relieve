@@ -35,6 +35,8 @@ struct Thing {
     place: mat4x4f,
     normal: mat4x4f,
     tint: vec4f,
+    low: vec4f,      // its lowest corner, and one over its size
+    share: vec4f,
 }
 
 struct Skin {
@@ -46,6 +48,10 @@ struct Skin {
     has: vec4f,        // which pictures there are
     turn: array<vec4f, 4>, // a 2x2 for each picture
     move_: array<vec4f, 4>,
+    // For nodes: what the inside leaves of its colour, and how strong it glows; how much of it
+    // covers, and the metres of its relief.
+    deep: vec4f,
+    more: vec4f,
 }
 
 @group(0) @binding(0) var<uniform> f: Frame;
@@ -91,6 +97,8 @@ struct Point {
     @location(0) world: vec3f,
     @location(1) normal: vec3f,
     @location(2) uv: vec2f,
+    @location(3) object: vec3f,
+    @location(4) own: vec3f,
 }
 
 @vertex
@@ -101,6 +109,8 @@ fn surface(@location(0) at: vec3f, @location(1) normal: vec3f, @location(2) uv: 
     p.clip = f.to_clip * world;
     p.normal = (o.normal * vec4f(normal, 0.0)).xyz;
     p.uv = uv;
+    p.object = at;
+    p.own = normal;
     return p;
 }
 
@@ -233,9 +243,20 @@ fn gloss(a2: f32, nl: f32, nv: f32, nh: f32) -> f32 {
     return a2 / (PI * q * q) * hide;
 }
 
-@fragment
-fn material(p: Point) -> @location(0) vec4f {
-    let v = towards_eye(p.world);
+// What a surface is like at a point.
+struct Look {
+    base: vec4f,
+    glow: vec3f,
+    rough: f32,
+    metal: f32,
+    n: vec3f,
+    coat_n: vec3f,
+    coat: vec4f,
+    sheen: vec4f,
+}
+
+// From the numbers and pictures of the material.
+fn plain(p: Point, v: vec3f) -> Look {
     var n = seen(p, v);
     let coat_n = n;
     var base = m.base;
@@ -272,6 +293,23 @@ fn material(p: Point) -> @location(0) vec4f {
     if m.has.w > 0.5 {
         glow *= textureSample(glow_t, glow_s, placed(p.uv, 3)).rgb;
     }
+    return Look(base, glow, rough, metal, n, coat_n, m.coat, m.sheen);
+}
+
+@fragment
+fn material(p: Point) -> @location(0) vec4f {
+    let v = towards_eye(p.world);
+    return lit(p, v, plain(p, v));
+}
+
+fn lit(p: Point, v: vec3f, look: Look) -> vec4f {
+    let base = look.base;
+    let rough = look.rough;
+    let metal = look.metal;
+    let n = look.n;
+    let coat_n = look.coat_n;
+    let coat = look.coat;
+    let sheen = look.sheen;
     if m.emission.w > 0.5 && m.emission.w < 1.5 && base.a < m.move_[0].z {
         discard;
     }
@@ -279,13 +317,13 @@ fn material(p: Point) -> @location(0) vec4f {
     let head_on = mix(vec3f(m.rough.z), base.rgb, metal);
     let matte = base.rgb * (1.0 - metal);
     let nv = max(dot(n, v), 1e-3);
-    let has_coat = m.coat.x > 0.0;
-    let has_sheen = max(m.sheen.r, max(m.sheen.g, m.sheen.b)) > 0.0;
-    let ca = max(m.coat.y * m.coat.y, 0.002);
+    let has_coat = coat.x > 0.0;
+    let has_sheen = max(sheen.r, max(sheen.g, sheen.b)) > 0.0;
+    let ca = max(coat.y * coat.y, 0.002);
     let cv = max(dot(coat_n, v), 1e-3);
-    let under = 1.0 - max(m.sheen.r, max(m.sheen.g, m.sheen.b)) * fuzz_all(m.sheen.w, nv);
-    let through = 1.0 - m.coat.x * (0.04 + 0.96 * pow(1.0 - cv, 5.0));
-    var light = glow * through;
+    let under = 1.0 - max(sheen.r, max(sheen.g, sheen.b)) * fuzz_all(sheen.w, nv);
+    let through = 1.0 - coat.x * (0.04 + 0.96 * pow(1.0 - cv, 5.0));
+    var light = look.glow * through;
     for (var i = 0; i < i32(f.size.w); i++) {
         let s = f.lamps[i];
         var l = -s.ahead.xyz;
@@ -311,7 +349,7 @@ fn material(p: Point) -> @location(0) vec4f {
         let cl = dot(coat_n, l);
         if has_coat && cl > 0.0 {
             let ch = max(dot(coat_n, h), 0.0);
-            let edge = m.coat.x * (0.04 + 0.96 * pow(1.0 - max(dot(v, h), 0.0), 5.0));
+            let edge = coat.x * (0.04 + 0.96 * pow(1.0 - max(dot(v, h), 0.0), 5.0));
             light += power * cl * edge * gloss(min(ca * ca + wide * 0.08, 1.0), cl, cv, ch);
         }
         let nl = dot(n, l);
@@ -324,7 +362,7 @@ fn material(p: Point) -> @location(0) vec4f {
         let edge = head_on + (1.0 - head_on) * pow(1.0 - max(dot(v, h), 0.0), 5.0);
         var body = matte / PI * (1.0 - edge) + gloss(a2, nl, nv, nh) * edge;
         if has_sheen {
-            body = body * under + m.sheen.rgb * fuzz(m.sheen.w, nl, nv, nh);
+            body = body * under + sheen.rgb * fuzz(sheen.w, nl, nv, nh);
         }
         light += power * nl * body * through;
     }
@@ -334,13 +372,13 @@ fn material(p: Point) -> @location(0) vec4f {
     let mirror = world_mirror(reflect(-v, n), n, rough);
     var body = world_around(n) * matte * (1.0 - shine) + mirror * shine;
     if has_sheen {
-        body = body * under + world_around(n) * m.sheen.rgb * fuzz_all(m.sheen.w, nv);
+        body = body * under + world_around(n) * sheen.rgb * fuzz_all(sheen.w, nv);
     }
     light += body * through;
     if has_coat {
-        let c = shine_all(m.coat.y, cv);
-        let seen_in = world_mirror(reflect(-v, coat_n), coat_n, m.coat.y);
-        light += m.coat.x * seen_in * (0.04 * c.x + c.y);
+        let c = shine_all(coat.y, cv);
+        let seen_in = world_mirror(reflect(-v, coat_n), coat_n, coat.y);
+        light += coat.x * seen_in * (0.04 * c.x + c.y);
     }
     let alpha = select(1.0, base.a, m.emission.w > 1.5);
     return vec4f(tone(light), alpha);

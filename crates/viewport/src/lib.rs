@@ -2,6 +2,7 @@
 //! The live view of a scene: where it is seen from, drawing it on the GPU, and finding what is
 //! under the pointer. It knows nothing of windows.
 
+mod code;
 mod eye;
 mod gpu;
 mod marks;

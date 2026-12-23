@@ -5,6 +5,7 @@ mod file;
 mod look;
 mod map;
 mod modifiers;
+mod nodes;
 mod object;
 mod parts;
 mod select;
@@ -136,7 +137,7 @@ const fn pick(
     c
 }
 
-const LISTS: [&[Command]; 8] = [
+const LISTS: [&[Command]; 9] = [
     file::LIST,
     select::LIST,
     transform::LIST,
@@ -145,6 +146,7 @@ const LISTS: [&[Command]; 8] = [
     parts::LIST,
     map::LIST,
     look::LIST,
+    nodes::LIST,
 ];
 
 /// Every command.

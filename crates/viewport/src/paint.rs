@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Draws a scene into a texture that a window can show.
 
+use crate::code::Code;
 use crate::eye::View;
 use crate::gpu::{Frame, Gpu, Lamp, Skin, Thing, Vertex, COLOR, DEPTH, LAMPS, MASK, SAMPLES};
 use crate::marks::{Capsule, Marks};
@@ -9,6 +10,7 @@ use crate::sky::Sky;
 use bytemuck::Zeroable;
 use glam::{Mat4, Vec2, Vec3};
 use relieve_mesh::{Mesh, SelectMode, Selection, Topology};
+use relieve_scene::nodes::{Shown, MAX_PICTURES};
 use relieve_scene::{
     AlphaMode, Evaluator, LightKind, Material, MaterialId, ObjectId, ObjectKind, Scene, Texture,
     ToneMap, WorldKind, Wrap,
@@ -94,6 +96,9 @@ pub struct Order<'a> {
 struct Solid {
     mesh: Arc<Mesh>,
     angle: f32,
+    /// Its lowest corner, and one over its size.
+    low: Vec3,
+    share: Vec3,
     vertices: Buffer,
     indices: Buffer,
     /// Where the triangles of each material slot are.
@@ -113,8 +118,10 @@ struct Overlay {
 
 struct Dress {
     of: Material,
-    pictures: [bool; 4],
+    /// Which pictures were there when it was made, those of its nodes last.
+    pictures: Vec<bool>,
     group: wgpu::BindGroup,
+    nodes: Option<wgpu::BindGroup>,
 }
 
 struct Target {
@@ -198,9 +205,14 @@ impl Solid {
             indices.extend(list);
             slots.push((slot, from..indices.len() as u32));
         }
+        let (low, high) = mesh.bounds().unwrap_or_default();
+        let one = |s: f32| if s > 0.0 { 1.0 / s } else { 0.0 };
+        let size = high - low;
         Solid {
             mesh: mesh.clone(),
             angle,
+            low,
+            share: Vec3::new(one(size.x), one(size.y), one(size.z)),
             vertices: buffer(gpu, bytemuck::cast_slice(&vertices), BufferUsages::VERTEX),
             indices: buffer(gpu, bytemuck::cast_slice(&indices), BufferUsages::INDEX),
             slots,
@@ -504,8 +516,7 @@ impl Painter {
                         pass.set_pipeline(&gpu.sky);
                         pass.draw(0..3, 0..1);
                     }
-                    pass.set_pipeline(&gpu.material);
-                    self.draw_materials(pass, things, &items, false);
+                    self.draw_materials(pass, things, &items, None);
                 }
             }
             if order.grid {
@@ -514,13 +525,9 @@ impl Painter {
             }
             if order.shading == Shading::Material {
                 for i in &items {
-                    let [mut far, mut near] = [&gpu.glass[0], &gpu.glass[1]];
-                    if i.mirrored {
-                        std::mem::swap(&mut far, &mut near);
-                    }
-                    for side in [far, near] {
-                        pass.set_pipeline(side);
-                        self.draw_materials(pass, things, std::slice::from_ref(i), true);
+                    let sides = if i.mirrored { [1, 0] } else { [0, 1] };
+                    for side in sides {
+                        self.draw_materials(pass, things, std::slice::from_ref(i), Some(side));
                     }
                 }
             }
@@ -588,13 +595,18 @@ impl Painter {
         gpu.queue.submit([encoder.finish()]);
     }
 
+    /// Those that hide what is behind them, or one side of those that do not.
     fn draw_materials(
         &self,
         pass: &mut wgpu::RenderPass<'_>,
         things: &wgpu::BindGroup,
         items: &[Item],
-        clear: bool,
+        side: Option<usize>,
     ) {
+        let pipelines = match side {
+            None => self.gpu.material.each_ref(),
+            Some(i) => self.gpu.glass.each_ref().map(|g| &g[i]),
+        };
         for i in items {
             let Some(s) = self.solids.get(&i.id) else {
                 continue;
@@ -605,7 +617,14 @@ impl Painter {
                 let Some(d) = self.dresses.get(&of.copied().flatten()) else {
                     continue;
                 };
-                if is_clear(&d.of) == clear {
+                if is_clear(&d.of) == side.is_some() {
+                    match &d.nodes {
+                        None => pass.set_pipeline(pipelines[0]),
+                        Some(g) => {
+                            pass.set_pipeline(pipelines[1]);
+                            pass.set_bind_group(3, g, &[]);
+                        }
+                    }
                     pass.set_bind_group(2, &d.group, &[]);
                     s.draw(pass, range.clone());
                 }
@@ -620,7 +639,7 @@ impl Painter {
         let align = gpu.device.limits().min_uniform_buffer_offset_alignment;
         let stride = (size_of::<Thing>() as u32).next_multiple_of(align.max(1));
         let mut bytes: Vec<u8> = Vec::new();
-        let mut push = |place: Mat4, tint: [f32; 4]| {
+        let mut push = |place: Mat4, tint: [f32; 4], [low, share]: [Vec3; 2]| {
             let at = bytes.len() as u32;
             let normal = Mat4::from_mat3(glam::Mat3::from_mat4(place).inverse().transpose());
             let normal = if normal.is_finite() { normal } else { place };
@@ -628,11 +647,13 @@ impl Painter {
                 place: place.to_cols_array_2d(),
                 normal: normal.to_cols_array_2d(),
                 tint,
+                low: f4(low, 0.0),
+                share: f4(share, 0.0),
             }));
             bytes.resize((at + stride) as usize, 0);
             at
         };
-        let offset = push(Mat4::IDENTITY, [1.0; 4]);
+        let offset = push(Mat4::IDENTITY, [1.0; 4], [Vec3::ZERO; 2]);
         let eye = order.view.place.w_axis.truncate();
         let mut items = Vec::new();
         self.solids.retain(|id, _| places.contains_key(id));
@@ -653,8 +674,12 @@ impl Painter {
             if !fresh {
                 self.solids.insert(o.id, Solid::new(gpu, mesh, angle));
             }
-            if let Some(s) = self.solids.get_mut(&o.id).filter(|_| wire) {
-                s.wire(gpu);
+            let mut span = [Vec3::ZERO; 2];
+            if let Some(s) = self.solids.get_mut(&o.id) {
+                span = [s.low, s.share];
+                if wire {
+                    s.wire(gpu);
+                }
             }
             let editing = order.cage.is_some_and(|c| c.id == o.id);
             let chosen = order.selected.contains(&o.id) && !editing;
@@ -664,18 +689,18 @@ impl Painter {
                 true => light_of(order.colors.ink),
                 false => [1.0; 4],
             };
-            let at = push(*place, tint);
+            let at = push(*place, tint, span);
             if editing {
                 // For the selected faces and for the lines.
                 let [r, g, b] = order.colors.accent;
-                push(*place, [r, g, b, 0.32]);
-                push(*place, [1.0; 4]);
+                push(*place, [r, g, b, 0.32], span);
+                push(*place, [1.0; 4], span);
             }
             let value = if active { 1.0 } else { 0.5 };
             items.push(Item {
                 id: o.id,
                 offset: at,
-                chosen: chosen.then(|| push(*place, [value; 4])),
+                chosen: chosen.then(|| push(*place, [value; 4], span)),
                 slots: d.slots.clone(),
                 far: eye.distance_squared(place.w_axis.truncate()),
                 mirrored: place.determinant() < 0.0,
@@ -739,7 +764,18 @@ impl Painter {
                 let image = scene.image(t?.image)?;
                 self.pictures.get(&self.gpu, image, color).cloned()
             });
-            let pictures = [0, 1, 2, 3].map(|i| views[i].is_some());
+            let has = [0, 1, 2, 3].map(|i| views[i].is_some());
+            let code = Code::new(&of);
+            let shown: &[Shown] = code.as_ref().map_or(&[], |c| &c.pictures);
+            let extra: Vec<_> = shown
+                .iter()
+                .map(|s| {
+                    let image = scene.image(s.image)?;
+                    self.pictures.get(&self.gpu, image, !s.data).cloned()
+                })
+                .collect();
+            let there = has.into_iter().chain(extra.iter().map(Option::is_some));
+            let pictures: Vec<bool> = there.collect();
             let fresh = self
                 .dresses
                 .get(&id)
@@ -749,7 +785,7 @@ impl Painter {
             }
             let uniform = buffer(
                 &self.gpu,
-                bytemuck::bytes_of(&skin_of(&of, pictures)),
+                bytemuck::bytes_of(&skin_of(&of, has)),
                 BufferUsages::UNIFORM,
             );
             for (t, _) in textures {
@@ -782,13 +818,58 @@ impl Painter {
                     layout: &self.gpu.skin,
                     entries: &entries,
                 });
+            let nodes = code.and_then(|c| self.program(&c, &extra));
             let dress = Dress {
                 of,
                 pictures,
                 group,
+                nodes,
             };
             self.dresses.insert(id, dress);
         }
+    }
+
+    /// What the shader needs to work the nodes of a material out.
+    fn program(
+        &mut self,
+        code: &Code,
+        views: &[Option<wgpu::TextureView>],
+    ) -> Option<wgpu::BindGroup> {
+        let shown: Vec<_> = (0..MAX_PICTURES)
+            .map(|i| {
+                code.pictures.get(i).map(|s| Texture {
+                    wrap: s.wrap,
+                    nearest: s.nearest,
+                    ..Texture::default()
+                })
+            })
+            .collect();
+        for t in &shown {
+            self.sampler(*t);
+        }
+        let words = bytemuck::cast_slice(&code.words);
+        let words = buffer(&self.gpu, words, BufferUsages::STORAGE);
+        let mut entries = vec![wgpu::BindGroupEntry {
+            binding: 0,
+            resource: words.as_entire_binding(),
+        }];
+        for (i, t) in shown.iter().enumerate() {
+            let view = views.get(i).and_then(Option::as_ref);
+            entries.push(wgpu::BindGroupEntry {
+                binding: 1 + i as u32,
+                resource: wgpu::BindingResource::TextureView(view.unwrap_or(&self.pictures.white)),
+            });
+            entries.push(wgpu::BindGroupEntry {
+                binding: (1 + MAX_PICTURES + i) as u32,
+                resource: wgpu::BindingResource::Sampler(self.samplers.get(&sampler_key(*t))?),
+            });
+        }
+        let group = wgpu::BindGroupDescriptor {
+            label: Some("nodes"),
+            layout: &self.gpu.nodes,
+            entries: &entries,
+        };
+        Some(self.gpu.device.create_bind_group(&group))
     }
 
     fn sampler(&mut self, t: Option<Texture>) {
@@ -852,8 +933,11 @@ fn skin_of(m: &Material, has: [bool; 4]) -> Skin {
     let deep = (-inside.absorb * ACROSS).exp();
     // A tint shows by covering more, as this view does not colour what is behind.
     let clear = (0.2 + 0.5 * (1.0 - deep.min_element())).max(1.0 - (-inside.cloud * ACROSS).exp());
-    let alpha = m.alpha * (1.0 + (clear - 1.0) * m.transmission.clamp(0.0, 1.0));
+    let covers = 1.0 + (clear - 1.0) * m.transmission.clamp(0.0, 1.0);
+    let alpha = m.alpha * covers;
     s.base = f4(m.base_color * deep, alpha);
+    s.deep = f4(deep, m.emission_strength);
+    s.more = [covers, m.nodes.depth, 0.0, 0.0];
     let mode = match m.alpha_mode {
         _ if is_clear(m) => 2.0,
         AlphaMode::Mask(_) => 1.0,
