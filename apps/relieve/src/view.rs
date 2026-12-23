@@ -1378,14 +1378,16 @@ impl App {
                 .layout(egui::Layout::left_to_right(egui::Align::Center)),
         );
         let ui = &mut ui;
-        ui.spacing_mut().item_spacing.x = 6.0;
+        ui.spacing_mut().item_spacing.x = 4.0;
         let editing = matches!(self.session.mode(), Mode::Edit(_));
         let modes = [tr("Object"), tr("Edit")];
         let list: Vec<(&str, &str)> = modes.iter().map(|m| ("", m.as_str())).collect();
         if w::choices(ui, look, &list, usize::from(editing)).is_some() {
             self.run("mode.toggle", &Value::Null);
         }
-        if editing {
+        // What there is no room for is in the menus, and has keys. The shades count most.
+        const SHADES: f32 = 4.0 * 30.0 + 4.0;
+        if editing && ui.available_width() > SHADES + 106.0 {
             let names = ["select.vertexMode", "select.edgeMode", "select.faceMode"];
             let says = names.map(menu::named);
             let list = [
@@ -1413,6 +1415,10 @@ impl App {
             }
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            // They may take the gap before them.
+            if ui.available_width() < SHADES - 4.0 {
+                return;
+            }
             let ids = ["view.wire", "view.solid", "view.material", "view.rendered"];
             let says = ids.map(menu::named);
             let icons = ["wireframe", "sphere", "material", "image"];
@@ -1429,6 +1435,9 @@ impl App {
                 ("view.grid", "grid", self.settings.grid),
                 ("view.camera", "camera", self.view.by_camera),
             ] {
+                if ui.available_width() < w::TALL {
+                    break;
+                }
                 if w::tool(ui, look, name, &menu::named(id), on, w::TALL).clicked() {
                     self.start(id);
                 }

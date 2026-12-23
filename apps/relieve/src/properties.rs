@@ -483,6 +483,7 @@ impl App {
         let add = secondary_button(ui, look, &tr("Add modifier"), true);
         egui::Popup::menu(&add).show(|ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
+            ui.set_width(230.0);
             for (id, name) in MODIFIERS {
                 if w::menu_row(ui, look, "", &tr(name), "").clicked() {
                     let mut p = json!({"type": id});
@@ -864,7 +865,7 @@ impl App {
             });
             let r = w::tool(ui, look, "plus", &tr("New material"), false, w::TALL);
             egui::Popup::menu(&r).show(|ui| {
-                ui.set_min_width(190.0);
+                ui.set_width(210.0);
                 ui.spacing_mut().item_spacing.y = 1.0;
                 if w::menu_row(ui, look, "", &tr("Empty material"), "").clicked() {
                     self.run("material.add", &json!({"assign": mesh}));

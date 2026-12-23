@@ -133,6 +133,10 @@ pub fn fields(last: &Last) -> Vec<Field> {
             Two(Number::new(-1e4..=1e4, 0.01, 3)),
             json!([1, 1]),
         )],
+        "uv.relax" => vec![
+            f("rounds", "Times", Count(1, 1000), json!(100)),
+            f("outline", "Keep the outline", Flag, json!(false)),
+        ],
         "uv.pack" => vec![
             f(
                 "margin",

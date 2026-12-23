@@ -1,6 +1,6 @@
 # Parity matrix
 
-Matrix revision: 9 · Reviewed: 2026-12-23 · App version at review: 0.1.0
+Matrix revision: 10 · Reviewed: 2026-12-23 · App version at review: 0.1.0
 Method version: 1 · Targets: Blender (its user manual); no file or screen of it was compared
 Platforms verified: Linux (software rendering, no physical GPU)
 
@@ -22,7 +22,7 @@ programs, 4 an independent reference. No percentages are claimed at this revisio
 | Subdivision (Catmull-Clark) | functional | `mesh.subdivide`, modifier | 1 | no creases |
 | Modifiers | functional | `modifier.*` | 1 | eleven kinds |
 | Booleans (join, cut, cross) | functional | `object.boolean`, modifier | 4 | closed solids that do not pass through themselves; 411 results had the volume another engine (Manifold) gives |
-| Unwrap, seams | functional | `uv.*` | 3 | pieces are moved, turned, scaled, joined and packed by hand or by command, but nothing is pinned or relaxed; 321 downloaded models were unwrapped, lengths off by 15% in the median |
+| Unwrap, seams | functional | `uv.*` | 3 | pieces are moved, turned, scaled, joined and packed by hand or by command; points are pinned, a map is relaxed, and the rest of a piece can follow what is dragged (a pin holds a vertex in every piece it is in); 321 downloaded models were unwrapped, lengths off by 15% in the median |
 | Materials with textures | functional | `material.*` | 1 | varnish, sheen, tinted glass and even smoke, checked against known results; no pictures for varnish, sheen or smoke |
 | Material nodes | functional | `node.*`, `material.ready` | 1 | nineteen kinds and twelve ready-made materials; the path tracer and the GPU view gave the same numbers for each kind; no groups, no curves; files of other programs get pictures of what they make |
 | Nodes to pictures | functional | `object.bake`, `file.export` (`pictures`) | 1 | colour, opacity, roughness, metal, relief and light; a test holds the renders of one material before and after to 3 % on a ball and a box; the twelve ready-made ones were compared by eye; a written file had no error in the glTF validator and opened in three.js; varnish and fuzz become one number, and an OBJ gets the mean roughness and metal |
@@ -47,6 +47,7 @@ programs, 4 an independent reference. No percentages are claimed at this revisio
 
 ## Revision history
 
+- 2026-12-23, revision 10: pinning and relaxing in the texture map.
 - 2026-12-23, revision 9: nodes to pictures, and lone specks no longer leave squares in cleaned pictures.
 - 2026-12-23, revision 8: materials from nodes.
 - 2026-12-23, revision 7: the first release, 0.1.0.

@@ -153,6 +153,7 @@ struct Work {
     /// Radians gone around the pivot.
     around: f32,
     only: Option<u32>,
+    follow: bool,
 }
 
 impl Work {
@@ -209,6 +210,9 @@ impl Work {
         if let Some(f) = self.only {
             out["only"] = json!(f);
         }
+        if self.follow {
+            out["follow"] = json!(true);
+        }
         out
     }
 
@@ -238,6 +242,8 @@ pub struct MapView {
     rect: Rect,
     /// Clicks take whole pieces.
     whole: bool,
+    /// The rest of a piece gives way to what is dragged.
+    follow: bool,
     work: Option<Work>,
     press: Option<Press>,
     /// The press that is still down ended something, and does nothing else.
@@ -258,6 +264,7 @@ impl Default for MapView {
             zoom: 0.0,
             rect: Rect::ZERO,
             whole: true,
+            follow: false,
             work: None,
             press: None,
             spent: false,
@@ -396,6 +403,11 @@ impl App {
             "transform.scale" => self.map_begin("uv.scale", at, false),
             "view.frame" | "view.all" => self.map_fit(),
             "select.linked" => self.run("select.mapPiece", &Value::Null),
+            // P takes parts off a mesh, and holds them here.
+            "mesh.separate" => {
+                let clear = self.map_pinned();
+                self.run("uv.pin", &json!({ "clear": clear }));
+            }
             _ => return false,
         }
         true
@@ -403,6 +415,13 @@ impl App {
 
     fn map_mesh(&self) -> Option<Arc<Mesh>> {
         Some(self.session.active()?.mesh()?.mesh.clone())
+    }
+
+    /// Whether all that is selected is pinned.
+    fn map_pinned(&self) -> bool {
+        let verts = &self.session.parts().verts;
+        self.map_mesh()
+            .is_some_and(|m| !verts.is_empty() && verts.is_subset(m.pins()))
     }
 
     fn map_fit(&mut self) {
@@ -433,6 +452,7 @@ impl App {
             snap: false,
             around: 0.0,
             only,
+            follow: self.map.follow,
         });
         self.map_try();
     }
@@ -611,7 +631,8 @@ impl App {
                 v
             };
             let mut todo = None;
-            for (id, icon, says, params) in [
+            let pinned = self.map_pinned();
+            let list = [
                 (
                     "uv.pack",
                     "merge-cells",
@@ -637,13 +658,58 @@ impl App {
                     tr("Quarter turn"),
                     with(json!({"angle": 90})),
                 ),
-            ] {
-                let can = self.session.can(id).is_ok();
-                ui.add_enabled_ui(can, |ui| {
-                    if w::tool(ui, look, icon, &says, false, w::TALL).clicked() {
-                        todo = Some((id, params));
+                (
+                    "uv.relax",
+                    "smooth",
+                    crate::menu::named("uv.relax"),
+                    with(json!({})),
+                ),
+                (
+                    "uv.pin",
+                    "pin",
+                    if pinned {
+                        tr("Unpin in the map")
+                    } else {
+                        crate::menu::named("uv.pin")
+                    },
+                    json!({ "clear": pinned }),
+                ),
+            ];
+            // What there is no room for goes in a menu: the first ones, which count least.
+            let each = w::TALL + ui.spacing().item_spacing.x;
+            let room = (ui.available_width() / each).max(0.0) as usize;
+            let over = match room {
+                n if n > list.len() => 0,
+                n => (list.len() + 2 - n).min(list.len()),
+            };
+            let (hidden, seen) = list.split_at(over);
+            if over > 0 {
+                let r = w::tool(ui, look, "more-horizontal", &tr("More"), false, w::TALL);
+                egui::Popup::menu(&r).show(|ui| {
+                    ui.spacing_mut().item_spacing.y = 1.0;
+                    w::menu_wide(ui, hidden.iter().map(|h| h.2.as_str()), false);
+                    for (id, icon, says, params) in hidden.iter().rev() {
+                        ui.add_enabled_ui(self.session.can(id).is_ok(), |ui| {
+                            if w::menu_row(ui, look, icon, says, "").clicked() {
+                                todo = Some((*id, params.clone()));
+                                ui.close();
+                            }
+                        });
                     }
                 });
+            }
+            for (id, icon, says, params) in seen {
+                let can = self.session.can(id).is_ok();
+                ui.add_enabled_ui(can, |ui| {
+                    let on = *id == "uv.pin" && pinned;
+                    if w::tool(ui, look, icon, says, on, w::TALL).clicked() {
+                        todo = Some((*id, params.clone()));
+                    }
+                });
+            }
+            let says = tr("The rest of the piece follows");
+            if w::tool(ui, look, "magnet", &says, self.map.follow, w::TALL).clicked() {
+                self.map.follow = !self.map.follow;
             }
             if let Some((id, params)) = todo {
                 self.run(id, &params);
@@ -982,6 +1048,29 @@ impl App {
                 }
             }
         }
+        self.map_pins(&mesh, look, paint, theme::pin(theme::mode(ui.ctx())));
+    }
+
+    /// The points that hold still, over all others.
+    fn map_pins(&self, mesh: &Mesh, look: &Look, paint: &egui::Painter, how: Color32) {
+        let pins = mesh.pins();
+        if pins.is_empty() {
+            return;
+        }
+        let rim = Stroke::new(1.5, color(look.palette.surface_panel));
+        let seen = self.map.rect.expand(8.0);
+        let mut done = BTreeSet::new();
+        for f in 0..mesh.face_count() {
+            for (v, u) in mesh.face(f).iter().zip(mesh.face_uvs(f)) {
+                let q = self.map.to(*u);
+                if pins.contains(v) && seen.contains(q) && done.insert((q.x as i32, q.y as i32)) {
+                    let r = 5.5;
+                    let ring = [vec2(r, 0.0), vec2(0.0, r), vec2(-r, 0.0), vec2(0.0, -r)];
+                    let ring = ring.map(|d| q + d).to_vec();
+                    paint.add(egui::Shape::convex_polygon(ring, how, rim));
+                }
+            }
+        }
     }
 
     /// Goes into the mesh that is active, to work on its map.
@@ -1029,6 +1118,7 @@ mod tests {
             snap: false,
             around: 0.0,
             only: None,
+            follow: false,
         }
     }
 

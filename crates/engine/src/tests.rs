@@ -303,6 +303,58 @@ fn seams_decide_where_the_map_comes_apart() {
 }
 
 #[test]
+fn a_pinned_point_holds_while_the_rest_of_the_map_follows() {
+    let mut s = new();
+    run(
+        &mut s,
+        "file.new",
+        json!({"start": "empty", "discard": true}),
+    );
+    run(&mut s, "object.add", json!({"kind": "grid"}));
+    run(&mut s, "mode.toggle", json!({}));
+    run(
+        &mut s,
+        "uv.unwrap",
+        json!({"method": "planar", "margin": 0}),
+    );
+    let map = |s: &Session| s.active().unwrap().mesh().unwrap().mesh.uvs().to_vec();
+    let mesh = s.active().unwrap().mesh().unwrap().mesh.clone();
+    let end = mesh.vertex_count() as u32 - 1;
+    let of = |v: u32| mesh.corners().iter().position(|c| *c == v).unwrap();
+    let before = map(&s);
+    run(&mut s, "select.vertexMode", json!({}));
+    run(&mut s, "select.parts", json!({"vertices": [0]}));
+    assert_eq!(run(&mut s, "uv.pin", json!({}))["pins"], 1);
+    let copy = relieve_scene::from_bytes(&relieve_scene::to_bytes(s.scene()).unwrap());
+    let kept = copy.unwrap().objects[0].mesh().unwrap().mesh.clone();
+    assert_eq!(kept.pins().len(), 1);
+
+    run(&mut s, "select.parts", json!({"vertices": [end]}));
+    run(
+        &mut s,
+        "uv.move",
+        json!({"by": [0.2, -0.2], "follow": true}),
+    );
+    let after = map(&s);
+    assert!(after[of(0)].distance(before[of(0)]) < 1e-6);
+    let want = before[of(end)] + glam::Vec2::new(0.2, -0.2);
+    assert!(after[of(end)].distance(want) < 1e-6);
+    let gone = before.iter().zip(&after).filter(|(a, b)| a != b).count();
+    assert!(gone > before.len() * 9 / 10, "{gone}");
+
+    // With nothing holding it but the pin, it becomes itself again.
+    run(&mut s, "select.all", json!({}));
+    run(&mut s, "uv.relax", json!({"rounds": 1000}));
+    let last = map(&s);
+    let apart = |m: &[glam::Vec2], a: u32, b: u32| m[of(a)].distance(m[of(b)]);
+    let now = apart(&last, 0, end) / apart(&before, 0, end);
+    assert!((now - 1.0).abs() < 0.02, "{now}");
+    run(&mut s, "select.pins", json!({}));
+    assert_eq!(s.parts().verts.len(), 1);
+    assert_eq!(run(&mut s, "uv.pin", json!({"clear": true}))["pins"], 0);
+}
+
+#[test]
 fn a_boolean_modifier_follows_the_other_object() {
     let mut s = new();
     let tool = run(&mut s, "object.add", json!({"location": [1, 1, 1]}));
@@ -496,6 +548,9 @@ fn random_work_stays_sound_and_can_be_undone() {
         ("mesh.loopCut", json!({"cuts": 2})),
         ("uv.markSeam", json!({})),
         ("uv.unwrap", json!({})),
+        ("uv.pin", json!({})),
+        ("uv.relax", json!({"rounds": 5})),
+        ("uv.move", json!({"by": [0.1, 0], "follow": true})),
         (
             "transform.move",
             json!({"by": [0.1, 0, 0.2], "proportional": 0.4}),

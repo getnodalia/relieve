@@ -41,7 +41,8 @@ no account and no cloud. It is at an early stage: see [what is missing](#not-yet
 - **Solids** joined, cut and crossed with each other, at once or as a modifier.
 - **Materials and light.** Physically based materials with picture textures, varnish, the sheen of
   cloth, tinted glass and smoke, unwrapping by seams or charts, box, plane or sphere, a texture map
-  edited by hand, lights, cameras and a sky, which can be an HDR or EXR picture of a real place.
+  edited by hand, with points that hold still while the rest follows, lights, cameras
+  and a sky, which can be an HDR or EXR picture of a real place.
 - **Nodes.** Materials that make their own patterns out of nineteen kinds of nodes, with a picture
   of what each one gives, and twelve ready to use: wood, marble, bricks, rust, leather and more.
   Files for other programs get pictures of what the nodes make.

@@ -17,6 +17,7 @@ mod map;
 mod mesh;
 pub mod modifier;
 mod primitives;
+mod relax;
 mod select;
 mod sparse;
 mod subdivide;
@@ -43,6 +44,7 @@ pub use mesh::{edge_key, EdgeKey, Mesh, MeshError, MAX_CORNERS, MAX_VERTICES};
 pub use primitives::{
     circle, cone, cube, cylinder, grid, ico_sphere, monolith, plane, torus, uv_sphere,
 };
+pub use relax::{map_rest, relax_map};
 pub use select::{grow, linked, shrink, SelectMode, Selection};
 pub use subdivide::{catmull_clark, subdivide_faces};
 pub use topology::{Edge, Topology};

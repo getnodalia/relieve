@@ -396,6 +396,7 @@ impl App {
             "ui.subtract" => self.run("object.boolean", &json!({ "operation": "difference" })),
             "ui.intersect" => self.run("object.boolean", &json!({ "operation": "intersection" })),
             "ui.clearSeam" => self.run("uv.markSeam", &json!({ "clear": true })),
+            "ui.clearPin" => self.run("uv.pin", &json!({ "clear": true })),
             "ui.shadeFlat" => self.run("object.shade", &json!({ "smooth": false })),
             id => self.run(id, &Value::Null),
         }
@@ -1189,7 +1190,7 @@ impl App {
     fn hamburger(&mut self, ui: &mut Ui, look: &Look) {
         let r = w::tool(ui, look, "menu", &tr("Menu"), false, 30.0);
         egui::Popup::menu(&r).show(|ui| {
-            ui.set_min_width(230.0);
+            ui.set_width(250.0);
             ui.spacing_mut().item_spacing.y = 1.0;
             for (id, icon) in [
                 ("file.new", "plus"),
@@ -1256,14 +1257,23 @@ impl App {
                 if m == "Add" {
                     return self.add_menu(ui, look);
                 }
-                ui.set_min_width(250.0);
                 ui.spacing_mut().item_spacing.y = 0.0;
-                for it in menu::items(m) {
-                    if it.apart {
-                        w::menu_line(ui, look);
-                    }
-                    self.menu_command(ui, look, it.id);
-                }
+                let list = menu::items(m);
+                w::menu_wide(ui, list.iter().map(|i| i.label.as_str()), true);
+                // In a low window the longest one has to scroll.
+                let tall = ui.ctx().content_rect().height() - row.bottom() - 24.0;
+                let tall = tall.max(120.0);
+                egui::ScrollArea::vertical()
+                    .max_height(tall)
+                    .min_scrolled_height(tall)
+                    .show(ui, |ui| {
+                        for it in list {
+                            if it.apart {
+                                w::menu_line(ui, look);
+                            }
+                            self.menu_command(ui, look, it.id);
+                        }
+                    });
             });
         }
     }
@@ -1396,7 +1406,7 @@ impl App {
         } else if self.gesture.is_some() {
             tr("Click to keep it, Esc to leave it as it was. X, Y and Z for an axis, or type an amount.")
         } else if self.map.open && matches!(self.session.mode(), Mode::Edit(_)) {
-            tr("Over the map: drag a piece to move it, G moves, R turns, S scales. U unwraps again.")
+            tr("Over the map: drag a piece to move it, G moves, R turns, S scales, P pins. U unwraps again.")
         } else if self.graph.open && self.pointer().is_some_and(|p| self.graph.rect.contains(p)) {
             tr("Drag from a dot to link nodes, to nothing to add one. Drag a number to change it. X deletes.")
         } else if matches!(self.session.mode(), Mode::Edit(_)) {

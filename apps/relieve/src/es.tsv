@@ -235,6 +235,7 @@ Join within	Unir a menos de
 Joint	Junta
 Joint color	Color de la junta
 Keep its edge	Seguir su borde
+Keep the outline	Mantener el contorno
 Keep the shape	Conservar la forma
 Keyboard shortcuts	Atajos de teclado
 Kind	Tipo
@@ -344,7 +345,7 @@ Open…	Abrir…
 Operation	Operación
 Origin to geometry	Origen a la geometría
 Orthographic	Ortográfica
-Over the map: drag a piece to move it, G moves, R turns, S scales. U unwraps again.	Sobre el mapa: arrastra una pieza para moverla, G mueve, R gira, S escala. U vuelve a desplegar.
+Over the map: drag a piece to move it, G moves, R turns, S scales, P pins. U unwraps again.	Sobre el mapa: arrastra una pieza para moverla, G mueve, R gira, S escala, P fija. U vuelve a desplegar.
 Overlay	Superponer
 Own	Propio
 Pack the map	Encajar el mapa
@@ -362,6 +363,8 @@ Picture	Imagen
 Picture saved	Imagen guardada
 Pictures	Imágenes
 Piece of the texture map	Pieza del mapa de textura
+Pin in the map	Fijar en el mapa
+Pinned in the map	Fijado en el mapa
 Place	Lugar
 Plain	Simple
 Plane	Plano
@@ -388,6 +391,7 @@ Recalculate normals	Recalcular normales
 Recent files	Archivos recientes
 Redo	Rehacer
 Refraction	Refracción
+Relax the map	Relajar el mapa
 Relief	Relieve de superficie
 Relieve	Relieve
 Relieve closed without saving a scene. There is a safety copy of it.	Relieve se cerró sin guardar una escena. Hay una copia de seguridad.
@@ -526,6 +530,7 @@ The lens of the view	El objetivo de la vista
 The mesh has no texture map yet, so pictures do not show.	La malla aún no tiene mapa de textura, así que las imágenes no se ven.
 The nodes are pictures now	Los nodos ya son imágenes
 The render broke inside	El render se rompió por dentro
+The rest of the piece follows	El resto de la pieza acompaña
 The same goes for a drag with Alt. With Shift it does the other one.	Lo mismo hace arrastrar con Alt. Con Mayús hace lo otro.
 The scene has no camera	La escena no tiene cámara
 The scene is empty	La escena está vacía
@@ -572,6 +577,7 @@ Unite	Unir en uno
 Units	Unidades
 Unlink	Soltar
 Unlink nodes	Soltar nodos
+Unpin in the map	Soltar en el mapa
 Untitled	Sin título
 Unwrap	Desplegar UV
 Unwrap: {}	Desplegar UV: {}

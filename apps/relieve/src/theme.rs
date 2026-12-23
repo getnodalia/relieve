@@ -108,6 +108,11 @@ pub fn seam(mode: Mode) -> Color32 {
     color(hex(if mode.is_dark() { 0xF0679A } else { 0xC2185B }))
 }
 
+/// The colour of what is pinned in a texture map.
+pub fn pin(mode: Mode) -> Color32 {
+    color(hex(if mode.is_dark() { 0x7DB4FF } else { 0x1F5FC4 }))
+}
+
 /// The colour of what goes through a socket of a node.
 pub fn socket(kind: SocketKind, dark: bool) -> Color32 {
     let (night, day) = match kind {

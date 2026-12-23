@@ -177,6 +177,21 @@ pub fn menu_row(ui: &mut Ui, look: &Look, name: &str, says: &str, keys: &str) ->
     r
 }
 
+/// Makes a menu as wide as its longest label asks for, with room for keys if `keys`.
+pub fn menu_wide<'a>(ui: &mut Ui, labels: impl IntoIterator<Item = &'a str>, keys: bool) {
+    let long = labels
+        .into_iter()
+        .map(|t| {
+            let g = ui
+                .painter()
+                .layout_no_wrap(t.to_owned(), medium(13.0), Color32::WHITE);
+            g.size().x
+        })
+        .fold(0.0, f32::max);
+    let more = if keys { 110.0 } else { 20.0 };
+    ui.set_width((long + 36.0 + more).clamp(210.0, 420.0));
+}
+
 /// The line between groups of a menu.
 pub fn menu_line(ui: &mut Ui, look: &Look) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 9.0), Sense::hover());
@@ -220,7 +235,7 @@ pub fn pick(ui: &mut Ui, look: &Look, id: &str, of: &[String], on: usize) -> Opt
     );
     let mut picked = None;
     Popup::menu(&r).id(popup).show(|ui| {
-        ui.set_min_width(rect.width().max(170.0) - 12.0);
+        ui.set_width(rect.width().max(222.0) - 12.0);
         ui.spacing_mut().item_spacing.y = 1.0;
         egui::ScrollArea::vertical()
             .max_height(320.0)

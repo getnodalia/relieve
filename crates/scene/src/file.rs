@@ -74,6 +74,8 @@ struct MeshTable {
     smooth: Span,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     seams: Option<Span>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pins: Option<Span>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -147,6 +149,8 @@ pub fn to_bytes(scene: &Scene) -> Result<Vec<u8>, FileError> {
                     let ends: Vec<u32> = m.seams().iter().flat_map(|e| [e.0, e.1]).collect();
                     blob.whole(&ends)
                 }),
+                pins: (!m.pins().is_empty())
+                    .then(|| blob.whole(&m.pins().iter().copied().collect::<Vec<u32>>())),
             });
             meshes.len() - 1
         });
@@ -263,6 +267,9 @@ pub fn from_bytes(bytes: &[u8]) -> Result<Scene, FileError> {
         if let Some(s) = t.seams {
             let ends = four(part(blob, s, "seams")?, u32::from_le_bytes);
             mesh.mark_seams(ends.as_chunks::<2>().0.iter().map(|e| (e[0], e[1])), true);
+        }
+        if let Some(s) = t.pins {
+            mesh.pin(four(part(blob, s, "pins")?, u32::from_le_bytes), true);
         }
         meshes.push(Arc::new(mesh));
     }
