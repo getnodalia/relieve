@@ -2553,6 +2553,7 @@ dependencies = [
  "relieve-scene",
  "serde",
  "serde_json",
+ "sha2",
 ]
 
 [[package]]
@@ -2609,6 +2610,7 @@ dependencies = [
  "relieve-mesh",
  "relieve-render",
  "relieve-scene",
+ "serde_json",
  "wgpu",
 ]
 

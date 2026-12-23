@@ -189,6 +189,7 @@ Flip sideways	Voltear de lado a lado
 Flip up and down	Voltear de arriba abajo
 Focal length	Distancia focal
 Focus	Enfoque
+Folder of an Orbe project	Carpeta de un proyecto de Orbe
 For smoke or fog in the air, set Refraction to 1.	Para humo o niebla en el aire, pon Refracción a 1.
 For {} meshes	Para {} mallas
 For “{}”	Para «{}»
@@ -477,6 +478,9 @@ Select a mesh to see its texture map	Selecciona una malla para ver su mapa de te
 Select an edge loop	Seleccionar un bucle de aristas
 Select an object to see its properties	Selecciona un objeto para ver sus propiedades
 Select the finer meshes too	Selecciona también las mallas finas
+Send to Orbe	Enviar a Orbe
+Send to another Orbe project…	Enviar a otro proyecto de Orbe…
+Sent to Orbe	Enviado a Orbe
 Separate	Separar
 Set camera	Ajustar cámara
 Set light	Ajustar luz
@@ -560,6 +564,7 @@ Terrazzo	Terrazo
 Text	Texto
 Texture map	Mapa de textura
 Textures	Texturas
+That folder is not an Orbe project	Esa carpeta no es un proyecto de Orbe
 The 3D view needs a graphics card with Vulkan, Metal, DirectX 12 or OpenGL	La vista 3D necesita una tarjeta gráfica con Vulkan, Metal, DirectX 12 u OpenGL
 The desktop's	Los del escritorio
 The faces are too large for this brush: remake the mesh with more	Las caras son demasiado grandes para este pincel: rehaz la malla con más

@@ -20,6 +20,8 @@ pub enum Ask {
     Sky,
     /// Where the render goes.
     Render,
+    /// The folder of an Orbe project to send the model to.
+    OrbeProject,
 }
 
 /// Answers with a file, or with nothing if the person thought better of it.
@@ -47,6 +49,7 @@ pub fn ask(
         Ask::Render => d
             .add_filter("PNG", &["png"])
             .add_filter("OpenEXR", &["exr"]),
+        Ask::OrbeProject => d.set_title(tr("Folder of an Orbe project")),
     };
     if let Some(dir) = near.filter(|p| p.is_dir()) {
         d = d.set_directory(dir);
@@ -55,7 +58,12 @@ pub fn ask(
     if saves {
         d = d.set_file_name(name);
     }
-    let show = move || if saves { d.save_file() } else { d.pick_file() };
+    let folder = what == Ask::OrbeProject;
+    let show = move || match (saves, folder) {
+        (true, _) => d.save_file(),
+        (_, true) => d.pick_folder(),
+        _ => d.pick_file(),
+    };
     // Apple's dialogs only work on the main thread.
     if cfg!(target_os = "macos") {
         let _ = tell.send(show());

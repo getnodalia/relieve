@@ -8,6 +8,7 @@ mod map;
 mod modifiers;
 mod nodes;
 mod object;
+mod orbe;
 mod parts;
 mod sculpt;
 mod select;
@@ -15,6 +16,7 @@ mod transform;
 
 pub(crate) use bake::prepare;
 pub use file::write_out;
+pub use orbe::{is_orbe_project, send_to_orbe, Sent};
 pub(crate) use sculpt::Live;
 
 use crate::params::Params;

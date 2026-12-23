@@ -1169,3 +1169,67 @@ fn shade_light_and_detail_become_pictures() {
     assert!(job.run().is_err());
     assert!(s.baking("object.add", &small).is_err());
 }
+
+#[test]
+fn a_model_goes_to_an_orbe_project_and_again() {
+    let scratch = std::env::temp_dir().join(format!("relieve-orbe-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&scratch);
+    let game = scratch.join("game");
+    std::fs::create_dir_all(&game).unwrap();
+    let mut s = Session::new(crate::starting());
+    let saved = scratch.join("models/vase.relieve");
+    std::fs::create_dir_all(saved.parent().unwrap()).unwrap();
+    s.execute("file.save", &json!({ "path": saved })).unwrap();
+    let to = json!({ "project": game, "pictures": 0 });
+
+    // Only into a project of Orbe.
+    assert!(s.execute("file.sendToOrbe", &to).is_err());
+    std::fs::write(game.join("project.godot"), "config_version=5\n").unwrap();
+
+    s.execute("file.sendToOrbe", &to).unwrap();
+    let model = game.join("assets/vase.glb");
+    let side = game.join("assets/vase.nodalia.toml");
+    let back = relieve_io::import(&model, &Default::default()).unwrap();
+    assert!(back.scene.objects.iter().any(|o| o.mesh().is_some()));
+    let text = std::fs::read_to_string(&side).unwrap();
+    assert!(text.contains("source_app = \"relieve\""), "{text}");
+    assert!(
+        text.contains("source = \"../../models/vase.relieve\""),
+        "{text}"
+    );
+    let hash: String = {
+        use sha2::{Digest, Sha256};
+        let bytes = std::fs::read(&model).unwrap();
+        Sha256::digest(&bytes)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect()
+    };
+    assert!(text.contains(&hash));
+
+    // Sending again replaces what Relieve wrote, whatever is now in the model.
+    s.execute("object.add", &json!({ "kind": "torus" }))
+        .unwrap();
+    s.execute("file.sendToOrbe", &to).unwrap();
+    assert!(!std::fs::read_to_string(&side).unwrap().contains(&hash));
+
+    // A model that somebody else put there stays, unless told.
+    std::fs::write(game.join("assets/hero.glb"), b"theirs").unwrap();
+    let named = json!({ "project": game.join("project.godot"), "name": "hero", "pictures": 0 });
+    assert!(s.execute("file.sendToOrbe", &named).is_err());
+    assert_eq!(
+        std::fs::read(game.join("assets/hero.glb")).unwrap(),
+        b"theirs"
+    );
+    let told = json!({
+        "project": game, "name": "hero", "pictures": 0, "replace": true
+    });
+    s.execute("file.sendToOrbe", &told).unwrap();
+
+    // A name cannot lead out of the folder.
+    let out = json!({ "project": game, "name": "../../escaped", "pictures": 0 });
+    s.execute("file.sendToOrbe", &out).unwrap();
+    assert!(!scratch.join("escaped.glb").exists());
+    assert!(game.join("assets/_.._escaped.glb").exists());
+    std::fs::remove_dir_all(&scratch).unwrap();
+}

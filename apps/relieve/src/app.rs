@@ -28,7 +28,7 @@ use egui::{
 use nodalia_theme::creator::{self as cr, layout::GAP, Look};
 use nodalia_theme::engineering::preferences;
 use nodalia_theme::for_egui::color;
-use relieve_engine::{write_out, Baked, Mode, Session};
+use relieve_engine::{is_orbe_project, send_to_orbe, write_out, Baked, Mode, Session};
 use relieve_io::ExportOptions;
 use relieve_mesh::SelectMode;
 use relieve_scene::{ObjectId, ObjectKind};
@@ -97,6 +97,8 @@ enum Worked {
     /// What the file could not keep.
     Exported(Result<Vec<String>, String>),
     Baked(Result<Box<Baked>, String>),
+    /// What an Orbe project did not get in full.
+    Sent(Result<Vec<String>, String>),
 }
 
 pub struct App {
@@ -400,6 +402,11 @@ impl App {
             "file.save" | "ui.saveAs" => self.ask(&ctx, Ask::Save),
             "file.import" => self.ask(&ctx, Ask::Import),
             "file.export" => self.ask(&ctx, Ask::Export),
+            "file.sendToOrbe" => match self.settings.orbe.clone() {
+                Some(p) if is_orbe_project(&p) => self.send_to_orbe(p),
+                _ => self.ask(&ctx, Ask::OrbeProject),
+            },
+            "ui.sendToOrbeElsewhere" => self.ask(&ctx, Ask::OrbeProject),
             id if id.starts_with("object.bake") => self.ask_baking(id),
             "render.image" => self.render_picture(&ctx),
             "ui.home" => self.at_home = true,
@@ -724,7 +731,10 @@ impl App {
                 ),
                 Err(e) => return self.fail(&e.0),
             },
-            Some(Worked::Exported(Err(e)) | Worked::Baked(Err(e))) => return self.fail(&e),
+            Some(Worked::Sent(Ok(w))) => (w, tr("Sent to Orbe")),
+            Some(Worked::Exported(Err(e)) | Worked::Sent(Err(e)) | Worked::Baked(Err(e))) => {
+                return self.fail(&e)
+            }
             None => return self.fail("this could not be done; the scene is as it was"),
         };
         self.tell(good, false);
@@ -767,6 +777,7 @@ impl App {
                 };
                 self.work(tr("Exporting…"), work);
             }
+            Ask::OrbeProject => self.send_to_orbe(path),
             Ask::Picture(slot) => {
                 self.run("material.picture", &json!({ "slot": slot, "path": text }));
             }
@@ -782,6 +793,33 @@ impl App {
                 Err(e) => self.fail(&e),
             },
         }
+    }
+
+    /// Writes the model into a project of Orbe, and remembers the project for the next time.
+    fn send_to_orbe(&mut self, project: PathBuf) {
+        if !is_orbe_project(&project) {
+            return self.fail(&tr("That folder is not an Orbe project"));
+        }
+        if self.settings.orbe.as_ref() != Some(&project) {
+            self.settings.orbe = Some(project.clone());
+            self.save_settings();
+        }
+        let scene = self.session.scene().clone();
+        let document = self.session.path.clone();
+        let name = self.title();
+        let work = move || {
+            let done = send_to_orbe(
+                &scene,
+                document.as_deref(),
+                &project,
+                &name,
+                Vec::new(),
+                1024,
+                false,
+            );
+            Worked::Sent(done.map(|d| d.warnings).map_err(|e| e.0))
+        };
+        self.work(tr("Exporting…"), work);
     }
 
     pub fn save_settings(&mut self) {

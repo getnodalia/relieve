@@ -9,6 +9,12 @@ use relieve_engine::commands;
 /// What only the window can do: id, name, menu and keys.
 pub const OWN: &[(&str, &str, &str, &str)] = &[
     ("ui.saveAs", "Save as…", "File", "Ctrl+Shift+S"),
+    (
+        "ui.sendToOrbeElsewhere",
+        "Send to another Orbe project…",
+        "File",
+        "",
+    ),
     ("ui.home", "Home", "File", ""),
     ("view.frame", "Frame selected", "View", "Period"),
     ("view.all", "Frame all", "View", "Home"),

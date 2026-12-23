@@ -10,7 +10,7 @@ mod ready;
 mod sample;
 mod session;
 
-pub use cmd::{command, commands, write_out, Command, Needs};
+pub use cmd::{command, commands, is_orbe_project, send_to_orbe, write_out, Command, Needs, Sent};
 pub use measure::{between, Amount, Reading};
 pub use params::Params;
 pub use ready::{ready, Ready, READY};

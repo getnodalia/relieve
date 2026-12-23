@@ -75,6 +75,19 @@ pub(super) const LIST: &[Command] = &[
     )
     .quiet(),
     edit(
+        "file.sendToOrbe",
+        "Send to Orbe",
+        "File",
+        "",
+        Needs::Nothing,
+        "project: the folder of an Orbe project; name: what the model is called (the \
+         document's); selected: only what is selected (false); replace: true to write over a \
+         model of that name that Relieve did not write (false); pictures: how many pixels wide \
+         the pictures are of what nodes make, 0 for none (1024)",
+        super::orbe::send,
+    )
+    .quiet(),
+    edit(
         "render.image",
         "Render image",
         "Render",

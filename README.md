@@ -56,6 +56,9 @@ no account and no cloud. It is at an early stage: see [what is missing](#not-yet
 - **Views.** A GPU view (solid, material preview) and a path tracer on the CPU for the rendered view
   and for stills in PNG or EXR, which are cleaned of noise.
 - **Files.** Its own `.relieve`; reads and writes glTF, GLB, OBJ, STL and PLY.
+- **To Orbe.** File, Send to Orbe writes the model into the `assets` folder of a project of
+  [Orbe](https://github.com/getnodalia/orbe), Nodalia's game engine, which imports it by itself.
+  Sending again updates it.
 - **From a script.** Every action is a command with an id, which the window, the command line and
   the control channel all run.
 
