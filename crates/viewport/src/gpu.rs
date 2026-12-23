@@ -89,7 +89,8 @@ pub(crate) struct Gpu {
     pub frame: BindGroupLayout,
     pub thing: BindGroupLayout,
     pub skin: BindGroupLayout,
-    pub nodes: BindGroupLayout,
+    /// None where the GPU cannot work nodes out.
+    pub nodes: Option<BindGroupLayout>,
     pub chosen: BindGroupLayout,
     pub clay: wgpu::RenderPipeline,
     /// Without nodes, and with them.
@@ -207,7 +208,10 @@ impl Gpu {
         let many = MAX_PICTURES as u32;
         entries.extend((0..many).map(|i| texture(1 + i, true)));
         entries.extend((0..many).map(|i| sampler(1 + many + i)));
-        let nodes = group("nodes", &entries);
+        // The steps of nodes are read from a storage buffer, which the oldest GPUs that wgpu runs
+        // on do not have. There, materials made with nodes are drawn by their plain numbers.
+        let worked = device.limits().max_storage_buffers_per_shader_stage > 0;
+        let nodes = worked.then(|| group("nodes", &entries));
         let chosen = group("chosen", &[texture(0, false)]);
 
         let full = attributes(&[
@@ -288,10 +292,12 @@ impl Gpu {
             })
         };
         let (f, t, s) = (Some(&frame), Some(&thing), Some(&skin));
-        let looks: [(&str, &[_]); 2] = [
-            ("material", &[f, t, s]),
-            ("material_nodes", &[f, t, s, Some(&nodes)]),
-        ];
+        let plain: (&str, &[_]) = ("material", &[f, t, s]);
+        let with_nodes = [f, t, s, nodes.as_ref()];
+        let looks: [(&str, &[_]); 2] = match nodes {
+            Some(_) => [plain, ("material_nodes", &with_nodes)],
+            None => [plain, plain],
+        };
         // Nearer is greater.
         let (solid, over) = (
             Some((true, CompareFunction::GreaterEqual)),

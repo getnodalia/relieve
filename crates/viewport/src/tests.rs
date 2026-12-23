@@ -890,3 +890,44 @@ fn a_picture_of_shade_keeps_the_light_of_the_world_off() {
     }
     assert!(seen > 20, "{seen}");
 }
+
+#[test]
+fn nodes_do_not_stop_a_gpu_without_storage_buffers() {
+    let instance =
+        wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
+    let small = wgpu::DeviceDescriptor {
+        required_limits: wgpu::Limits::downlevel_webgl2_defaults(),
+        ..Default::default()
+    };
+    let gpu = pollster::block_on(instance.request_adapter(&Default::default()))
+        .ok()
+        .and_then(|a| pollster::block_on(a.request_device(&small)).ok());
+    let Some((device, queue)) = gpu else {
+        eprintln!("skipped: this machine has no GPU, not even one in software");
+        return;
+    };
+    assert_eq!(device.limits().max_storage_buffers_per_shader_stage, 0);
+    let wrong = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let w = wrong.clone();
+    device.on_uncaptured_error(Arc::new(move |e| w.lock().unwrap().push(e.to_string())));
+    let mut s = relieve_engine::Session::new(Scene::new());
+    for (command, params) in [
+        ("object.add", serde_json::json!({ "kind": "cube" })),
+        ("material.add", serde_json::json!({})),
+        (
+            "node.add",
+            serde_json::json!({ "kind": "checker", "feeds": [null, "color"] }),
+        ),
+    ] {
+        s.execute(command, &params).unwrap();
+    }
+    let m = s.scene().materials.last().unwrap().clone();
+    assert!(!m.nodes.surface.is_empty());
+    let lit = ball(&(device, queue), m);
+    assert!(
+        wrong.lock().unwrap().is_empty(),
+        "{:?}",
+        wrong.lock().unwrap()
+    );
+    assert!(lit.iter().any(|v| *v > 0.0));
+}

@@ -116,6 +116,7 @@ fn run(opener: nodalia_open::Opener, control: Option<PathBuf>) -> Result<(), Str
             chrome::NDL_CONTROLS_POSSIBLE && settings.own_controls,
         ),
         renderer: eframe::Renderer::Wgpu,
+        wgpu_options: gpu(),
         ..Default::default()
     };
     let start = move |cc: &eframe::CreationContext<'_>| {
@@ -135,6 +136,28 @@ fn run(opener: nodalia_open::Opener, control: Option<PathBuf>) -> Result<(), Str
         Ok(Box::new(boot) as Box<dyn eframe::App>)
     };
     eframe::run_native("Relieve", options, Box::new(start)).map_err(|e| e.to_string())
+}
+
+/// How the GPU is opened. eframe asks OpenGL for no storage buffers at all, although most such
+/// GPUs have them, and the view needs one for materials made with nodes.
+fn gpu() -> eframe::egui_wgpu::WgpuConfiguration {
+    use eframe::egui_wgpu::{WgpuConfiguration, WgpuSetup};
+    let mut config = WgpuConfiguration::default();
+    if let WgpuSetup::CreateNew(setup) = &mut config.wgpu_setup {
+        let usual = setup.device_descriptor.clone();
+        setup.device_descriptor = std::sync::Arc::new(move |adapter| {
+            let mut d = usual(adapter);
+            let (has, l) = (adapter.limits(), &mut d.required_limits);
+            l.max_storage_buffers_per_shader_stage = l
+                .max_storage_buffers_per_shader_stage
+                .max(has.max_storage_buffers_per_shader_stage.min(4));
+            l.max_storage_buffer_binding_size = l
+                .max_storage_buffer_binding_size
+                .max(has.max_storage_buffer_binding_size.min(128 << 20));
+            d
+        });
+    }
+    config
 }
 
 fn banner(ctx: &egui::Context) -> Splash {

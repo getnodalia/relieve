@@ -965,7 +965,7 @@ impl Painter {
         }
         let group = wgpu::BindGroupDescriptor {
             label: Some("nodes"),
-            layout: &self.gpu.nodes,
+            layout: self.gpu.nodes.as_ref()?,
             entries: &entries,
         };
         Some(self.gpu.device.create_bind_group(&group))
