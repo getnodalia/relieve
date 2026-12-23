@@ -7,8 +7,8 @@ mod program;
 mod steps;
 
 pub use catalog::{
-    kinds, surface_sockets, Blend, Kind, KindInfo, Math, Socket, SocketKind, Space, Stop, Wave,
-    MAX_STOPS,
+    fitting, kinds, surface_sockets, Blend, Kind, KindInfo, Math, Socket, SocketKind, Space, Stop,
+    Wave, MAX_STOPS,
 };
 pub use program::{
     Out, Program, Shown, Spot, Step, Values, FIXED, MAX_CONSTS, MAX_PICTURES, MAX_REGISTERS,

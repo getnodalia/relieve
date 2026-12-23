@@ -5,6 +5,7 @@ use crate::chrome;
 use crate::control::Control;
 use crate::dialogs::{Dialog, Render};
 use crate::gesture::Gesture;
+use crate::graph::GraphView;
 use crate::i18n::{self, said, tr, trf};
 use crate::map::MapView;
 use crate::menu;
@@ -61,6 +62,8 @@ const TOOLS: [(Tool, &str, &str); 5] = [
 const WORK: [&str; 4] = ["Modelling", "Textures", "Materials", "Rendering"];
 /// The one with the texture map open.
 const MAPS: usize = 1;
+/// The one with the nodes open.
+pub const LOOKS: usize = 2;
 
 /// What goes on once the scene that is open can go.
 #[derive(Clone, Debug, PartialEq)]
@@ -84,6 +87,7 @@ pub struct App {
     pub ev: relieve_scene::Evaluator,
     pub view: ViewState,
     pub map: MapView,
+    pub graph: GraphView,
     pub settings: Settings,
     pub folder: Option<PathBuf>,
     pub tool: Tool,
@@ -115,6 +119,8 @@ pub struct App {
     work: usize,
     /// How much of the middle the texture map takes.
     split: f32,
+    /// How much of the middle the view takes above the nodes.
+    level: f32,
     asking: Option<(Ask, Receiver<Option<PathBuf>>)>,
     loading: Option<(PathBuf, Receiver<Opened>)>,
     /// A value that is being dragged, to keep once it is let go.
@@ -195,7 +201,9 @@ impl App {
             opener: start.opener,
             updates: Updates::new(ctx, look),
             map: MapView::default(),
+            graph: GraphView::default(),
             split: 0.5,
+            level: 0.45,
             work: 0,
             asking: None,
             loading: None,
@@ -270,15 +278,24 @@ impl App {
 
     /// Runs a command, and tells the person what went wrong if it did.
     pub fn run(&mut self, id: &str, params: &Value) {
+        let _ = self.done(id, params);
+    }
+
+    /// The same, with what it gives back if it could be done.
+    pub fn done(&mut self, id: &str, params: &Value) -> Option<Value> {
         self.settle();
         self.finish(false);
         match self.session.execute(id, params) {
-            Ok(_) => {
+            Ok(v) => {
                 for t in std::mem::take(&mut self.session.warnings).iter().take(3) {
                     self.fail(t);
                 }
+                Some(v)
             }
-            Err(e) => self.fail(&e.0),
+            Err(e) => {
+                self.fail(&e.0);
+                None
+            }
         }
     }
 
@@ -325,7 +342,7 @@ impl App {
     /// Does what a key, a menu or a button asks for, asking the person for what is missing.
     pub fn start(&mut self, id: &'static str) {
         self.settle();
-        if self.map_takes(id) {
+        if self.map_takes(id) || self.graph_takes(id) {
             return;
         }
         let ctx = self.ctx.clone();
@@ -649,6 +666,10 @@ impl App {
             Ask::Picture(slot) => {
                 self.run("material.picture", &json!({ "slot": slot, "path": text }));
             }
+            Ask::Node(material, node) => {
+                let p = json!({ "material": material, "node": node, "path": text });
+                self.run("node.picture", &p);
+            }
             Ask::Sky => {
                 self.run("world.picture", &json!({ "path": text }));
             }
@@ -771,10 +792,11 @@ impl App {
         Ok(Value::Null)
     }
 
-    fn arrange(&mut self, work: usize) {
+    pub fn arrange(&mut self, work: usize) {
         self.work = work;
         self.map_end(false);
         self.map.open = false;
+        self.graph.open = false;
         let camera = self.session.scene().camera.is_some();
         match work {
             0 => {
@@ -787,9 +809,10 @@ impl App {
                 self.view.by_camera = false;
                 self.map_enter();
             }
-            2 => {
+            LOOKS => {
                 self.view.shade = Shade::Material;
                 self.view.by_camera = false;
+                self.graph.open = true;
                 self.tab = Tab::Material;
             }
             _ => {
@@ -1212,6 +1235,18 @@ impl App {
             let gap = Rect::from_min_max(left.right_top(), right.left_bottom());
             let d = drag(ui, gap, "split", egui::CursorIcon::ResizeHorizontal).x;
             self.split = (self.split + d / view.width().max(1.0)).clamp(0.25, 0.75);
+        } else if self.graph.open {
+            let mid = view.top() + view.height() * self.level;
+            let (top, low) = view.split_top_bottom_at_y(mid);
+            let (top, low) = (
+                top.with_max_y(mid - GAP / 2.0),
+                low.with_min_y(mid + GAP / 2.0),
+            );
+            self.show_view(ui, look, top);
+            self.show_graph(ui, look, low);
+            let gap = Rect::from_min_max(top.left_bottom(), low.right_top());
+            let d = drag(ui, gap, "level", egui::CursorIcon::ResizeVertical).y;
+            self.level = (self.level + d / view.height().max(1.0)).clamp(0.2, 0.8);
         } else {
             self.show_view(ui, look, view);
         }
@@ -1299,6 +1334,8 @@ impl App {
             tr("Click to keep it, Esc to leave it as it was. X, Y and Z for an axis, or type an amount.")
         } else if self.map.open && matches!(self.session.mode(), Mode::Edit(_)) {
             tr("Over the map: drag a piece to move it, G moves, R turns, S scales. U unwraps again.")
+        } else if self.graph.open && self.pointer().is_some_and(|p| self.graph.rect.contains(p)) {
+            tr("Drag from a dot to link nodes, to nothing to add one. Drag a number to change it. X deletes.")
         } else if matches!(self.session.mode(), Mode::Edit(_)) {
             tr("E extrudes, I insets, Ctrl+B bevels, Ctrl+R cuts a loop. Tab goes back to objects.")
         } else {

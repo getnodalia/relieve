@@ -14,6 +14,8 @@ pub enum Ask {
     Export,
     /// A picture for this slot of the material.
     Picture(&'static str),
+    /// A picture for this node of this material.
+    Node(u32, u32),
     /// A picture to light the scene with.
     Sky,
     /// Where the render goes.
@@ -40,7 +42,7 @@ pub fn ask(
         Ask::Export => models
             .iter()
             .fold(d, |d, m| d.add_filter(m.to_uppercase(), &[*m])),
-        Ask::Picture(_) => d.add_filter(tr("Pictures"), &["png", "jpg", "jpeg"]),
+        Ask::Picture(_) | Ask::Node(..) => d.add_filter(tr("Pictures"), &["png", "jpg", "jpeg"]),
         Ask::Sky => d.add_filter(tr("Pictures"), &["hdr", "exr", "png", "jpg", "jpeg"]),
         Ask::Render => d
             .add_filter("PNG", &["png"])

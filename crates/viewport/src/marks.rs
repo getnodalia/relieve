@@ -38,7 +38,7 @@ impl Capsule {
 }
 
 /// The lines of each object that has them, in the world.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Marks {
     /// Whose, and between which points.
     pub lines: Vec<(ObjectId, Vec3, Vec3)>,

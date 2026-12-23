@@ -874,7 +874,7 @@ impl App {
             let (send, get) = channel();
             let ctx = ui.ctx().clone();
             let read = move || {
-                let _ = send.send((key, small_picture(&image)));
+                let _ = send.send((key, small_picture(&image, SHARP)));
                 ctx.request_repaint();
             };
             if std::thread::Builder::new().spawn(read).is_ok() {
@@ -997,10 +997,11 @@ impl App {
     }
 }
 
-fn small_picture(image: &relieve_scene::Image) -> Option<egui::ColorImage> {
+/// A picture not much larger than `most` across.
+pub fn small_picture(image: &relieve_scene::Image, most: usize) -> Option<egui::ColorImage> {
     let px = image.decode().ok()?;
     let (w, h) = (px.width as usize, px.height as usize);
-    let by = w.max(h).div_ceil(SHARP).max(1);
+    let by = w.max(h).div_ceil(most).max(1);
     let (sw, sh) = ((w / by).max(1), (h / by).max(1));
     let mut out = Vec::with_capacity(sw * sh * 4);
     for y in 0..sh {

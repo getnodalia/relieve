@@ -9,11 +9,11 @@ out again as a picture or a model. The engines, the window and the command line 
 ## Next
 
 - Pinning and relaxing parts of a texture map.
-- Materials from nodes.
+- Turning what nodes make into pictures, so that glTF files keep it.
 - A web page.
 
 ## Later
 
-Sculpting, retopology, rigging and animation, node editors, simulations, USD and FBX.
+Sculpting, retopology, rigging and animation, geometry nodes, simulations, USD and FBX.
 
 None of the items under Next or Later exist today.

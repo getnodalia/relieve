@@ -378,7 +378,7 @@ const INFO: &[KindInfo] = &[
     },
     KindInfo {
         id: "facing",
-        label: "Edges",
+        label: "Rim",
         group: "Start",
         inputs: &[number("power", "Sharpness", 3.0, 0.1, 20.0)],
         outputs: VALUE_OUT,
@@ -561,6 +561,13 @@ const SURFACE: &[Socket] = &[
 /// Every kind there is.
 pub fn kinds() -> &'static [KindInfo] {
     INFO
+}
+
+/// The input that suits what comes out of a node best: one of its kind, or the first.
+pub fn fitting(inputs: &'static [Socket], what: SocketKind) -> Option<&'static Socket> {
+    let same = inputs.iter().find(|s| s.kind == what);
+    same.or_else(|| inputs.iter().find(|s| s.space.is_none()))
+        .or(inputs.first())
 }
 
 /// What comes into the surface.

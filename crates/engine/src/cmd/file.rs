@@ -5,9 +5,9 @@ use super::{edit, Command, Needs};
 use crate::params::Params;
 use crate::{Done, EngineError, Session};
 use relieve_io::{ExportOptions, Format, ImportOptions};
-use relieve_scene::{ObjectId, ObjectKind, Scene, EXTENSION};
+use relieve_scene::{MaterialId, Object, ObjectId, ObjectKind, Scene, EXTENSION};
 use serde_json::json;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
@@ -286,7 +286,25 @@ fn export(s: &mut Session, p: Params<'_>) -> Done {
         only,
     };
     let files = relieve_io::export(s.scene(), &path, &options)?;
-    Ok(json!({ "files": files }))
+    s.warnings = flattened(s.scene(), &path, &options.only);
+    Ok(json!({ "files": files, "warnings": s.warnings }))
+}
+
+/// Says which materials lost their nodes in a file that has materials but no nodes.
+fn flattened(scene: &Scene, path: &Path, only: &[ObjectId]) -> Vec<String> {
+    let ending = path.extension().unwrap_or_default().to_ascii_lowercase();
+    if !["glb", "gltf", "obj"].iter().any(|e| ending == *e) {
+        return Vec::new();
+    }
+    let sent = |o: &&Object| only.is_empty() || only.contains(&o.id);
+    let used: BTreeSet<MaterialId> = (scene.objects.iter().filter(sent))
+        .filter_map(Object::mesh)
+        .flat_map(|d| d.slots.iter().flatten().copied())
+        .collect();
+    let lost = used.iter().filter_map(|id| scene.material(*id));
+    lost.filter(|m| !m.nodes.surface.is_empty())
+        .map(|m| format!("“{}” was written without what its nodes make", m.name))
+        .collect()
 }
 
 fn render(s: &mut Session, p: Params<'_>) -> Done {

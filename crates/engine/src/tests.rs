@@ -852,6 +852,18 @@ fn nodes_are_built_changed_and_undone() {
         json!({"node": noise, "path": false}),
     );
 
+    let mix = id(run(
+        &mut s,
+        "node.add",
+        json!({"kind": "mix", "from": [ramp, "color"], "feeds": [null, "sheen"]}),
+    ));
+    let m = s.material().unwrap();
+    assert_eq!(
+        m.nodes.node(mix as u32).unwrap().links["a"].node as u64,
+        ramp
+    );
+    assert_eq!(m.nodes.surface["sheen"].node as u64, mix);
+
     // A copy takes the links between its nodes along.
     let v = run(&mut s, "node.duplicate", json!({"nodes": [noise, ramp]}));
     let new: Vec<u32> = serde_json::from_value(v["nodes"].clone()).unwrap();
@@ -871,6 +883,26 @@ fn nodes_are_built_changed_and_undone() {
     assert!(s.material().unwrap().nodes.surface.contains_key("alpha"));
     run(&mut s, "node.clear", json!({}));
     assert!(s.material().unwrap().nodes.is_plain());
+}
+
+#[test]
+fn a_file_without_nodes_says_which_materials_lost_theirs() {
+    let dir = std::env::temp_dir().join(format!("relieve-lost-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut s = new();
+    run(&mut s, "object.add", json!({}));
+    run(
+        &mut s,
+        "material.ready",
+        json!({"kind": "wood", "name": "Oak"}),
+    );
+    let mut lost = |ending: &str| {
+        let path = dir.join(format!("a.{ending}"));
+        let r = run(&mut s, "file.export", json!({ "path": path }));
+        r["warnings"].as_array().unwrap().len()
+    };
+    assert_eq!((lost("glb"), lost("obj"), lost("stl")), (1, 1, 0));
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]

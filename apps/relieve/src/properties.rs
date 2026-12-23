@@ -54,11 +54,11 @@ const MODIFIERS: [(&str, &str); 11] = [
     ("boolean", "Boolean"),
 ];
 
-fn neat(v: f64) -> f64 {
+pub fn neat(v: f64) -> f64 {
     (v * 1e6).round() / 1e6
 }
 
-fn wide(v: f32) -> f64 {
+pub fn wide(v: f32) -> f64 {
     neat(f64::from(v))
 }
 
@@ -94,7 +94,7 @@ impl App {
     }
 
     /// Three numbers, one under another. Gives them all when one changed.
-    fn three(ui: &mut Ui, look: &Look, name: &str, v: Vec3, n: &Number) -> Option<Vec3> {
+    pub fn three(ui: &mut Ui, look: &Look, name: &str, v: Vec3, n: &Number) -> Option<Vec3> {
         let axes = theme::axes(theme::mode(ui.ctx()).is_dark());
         let mut out = v;
         let mut changed = false;
@@ -862,9 +862,25 @@ impl App {
                     }
                 });
             });
-            if w::tool(ui, look, "plus", &tr("New material"), false, w::TALL).clicked() {
-                self.run("material.add", &json!({"assign": mesh}));
-            }
+            let r = w::tool(ui, look, "plus", &tr("New material"), false, w::TALL);
+            egui::Popup::menu(&r).show(|ui| {
+                ui.set_min_width(190.0);
+                ui.spacing_mut().item_spacing.y = 1.0;
+                if w::menu_row(ui, look, "", &tr("Empty material"), "").clicked() {
+                    self.run("material.add", &json!({"assign": mesh}));
+                    ui.close();
+                }
+                w::menu_line(ui, look);
+                for ready in relieve_engine::READY {
+                    if w::menu_row(ui, look, "", &tr(ready.label), "").clicked() {
+                        let p = json!({
+                            "kind": ready.id, "assign": mesh, "name": tr(ready.label)
+                        });
+                        self.run("material.ready", &p);
+                        ui.close();
+                    }
+                }
+            });
             ui.add_enabled_ui(now.is_some(), |ui| {
                 if w::tool(ui, look, "delete", &tr("Delete material"), false, w::TALL).clicked() {
                     self.run("material.remove", &Value::Null);
@@ -914,7 +930,11 @@ impl App {
                 self.run(SET, &with("name", json!(new)));
             }
         }
+        self.nodes_section(ui, look, m);
         let shares = |app: &mut App, ui: &mut Ui, says: &str, k: &str, v: f32| {
+            if app.driven(ui, look, m, says, k) {
+                return;
+            }
             let mut f = wide(v);
             if w::row(ui, look, says, |ui| w::share(ui, look, &mut f, 0.0..=1.0)) {
                 app.change(SET, with(k, json!(neat(f))));
@@ -922,9 +942,11 @@ impl App {
         };
         w::section(ui, look, &tr("Surface"), |ui| {
             let mut c = m.base_color.to_array();
-            if w::row(ui, look, &tr("Color"), |ui| {
-                w::tint(ui, look, "base color", &mut c)
-            }) {
+            if !self.driven(ui, look, m, &tr("Color"), "color")
+                && w::row(ui, look, &tr("Color"), |ui| {
+                    w::tint(ui, look, "base color", &mut c)
+                })
+            {
                 self.change(SET, with("baseColor", json!(c)));
             }
             shares(self, ui, &tr("Metal"), "metallic", m.metallic);
@@ -986,7 +1008,7 @@ impl App {
         }
         w::section(ui, look, &tr("Varnish"), |ui| {
             shares(self, ui, &tr("Amount"), "coat", m.coat);
-            if m.coat > 0.0 {
+            if m.coat > 0.0 || m.nodes.surface.contains_key("coat") {
                 shares(
                     self,
                     ui,
@@ -998,12 +1020,14 @@ impl App {
         });
         w::section(ui, look, &tr("Cloth"), |ui| {
             let mut c = m.sheen.to_array();
-            if w::row(ui, look, &tr("Sheen"), |ui| {
-                w::tint(ui, look, "sheen", &mut c)
-            }) {
+            if !self.driven(ui, look, m, &tr("Sheen"), "sheen")
+                && w::row(ui, look, &tr("Sheen"), |ui| {
+                    w::tint(ui, look, "sheen", &mut c)
+                })
+            {
                 self.change(SET, with("sheen", json!(c)));
             }
-            if m.sheen != glam::Vec3::ZERO {
+            if m.sheen != glam::Vec3::ZERO || m.nodes.surface.contains_key("sheen") {
                 shares(
                     self,
                     ui,
@@ -1046,9 +1070,11 @@ impl App {
         });
         w::section(ui, look, &tr("Glow"), |ui| {
             let mut c = m.emission.to_array();
-            if w::row(ui, look, &tr("Color"), |ui| {
-                w::tint(ui, look, "emission", &mut c)
-            }) {
+            if !self.driven(ui, look, m, &tr("Color"), "emission")
+                && w::row(ui, look, &tr("Color"), |ui| {
+                    w::tint(ui, look, "emission", &mut c)
+                })
+            {
                 self.change(SET, with("emission", json!(c)));
             }
             let n = Number::new(0.0..=1e5, 0.05, 2);
@@ -1146,7 +1172,7 @@ impl App {
     }
 
     /// Shows a picture by its name, to choose another or take it off.
-    fn picture_row(
+    pub fn picture_row(
         &mut self,
         ui: &mut Ui,
         look: &Look,

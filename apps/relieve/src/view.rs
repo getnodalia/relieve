@@ -18,7 +18,7 @@ use glam::{Vec2, Vec3};
 use nodalia_theme::creator::Look;
 use nodalia_theme::for_egui::color;
 use relieve_engine::Mode;
-use relieve_mesh::SelectMode;
+use relieve_mesh::{SelectMode, Selection};
 use relieve_scene::{Camera, CameraKind, Light, LightKind, ObjectId, ObjectKind};
 use relieve_viewport::{
     object_at, objects_in, part_at, parts_in, Cage, Eye, Marks, Order, Painter, Part, Shading,
@@ -71,6 +71,8 @@ pub struct ViewState {
     painter: Option<Painter>,
     state: Option<eframe::egui_wgpu::RenderState>,
     shown: Option<egui::TextureId>,
+    /// What that picture is of, to draw it again only when something changes.
+    drawn: Option<Drawn>,
     press: Option<Press>,
     /// The press that is still down ended a gesture, and does nothing else.
     spent: bool,
@@ -103,6 +105,7 @@ impl ViewState {
             painter,
             state,
             shown: None,
+            drawn: None,
             press: None,
             spent: false,
             live: None,
@@ -136,6 +139,23 @@ fn command_of(k: Kind) -> &'static str {
         Kind::Scale => "transform.scale",
         _ => "transform.move",
     }
+}
+
+/// All that the picture of the 3D view depends on.
+#[derive(PartialEq)]
+struct Drawn {
+    revision: u64,
+    view: View,
+    scale: f32,
+    shade: Shade,
+    colors: relieve_viewport::Colors,
+    selected: Vec<ObjectId>,
+    mode: Mode,
+    parts: Option<Selection>,
+    marks: Marks,
+    grid: bool,
+    plane: [Vec3; 2],
+    through: bool,
 }
 
 impl App {
@@ -1024,6 +1044,24 @@ impl App {
             plane,
             through: v.through,
         };
+        let now = Drawn {
+            revision: self.session.revision(),
+            view: *view,
+            scale: order.scale,
+            shade: v.shade,
+            colors: order.colors,
+            selected: order.selected.to_vec(),
+            mode: self.session.mode(),
+            parts: order.cage.as_ref().map(|c| c.parts.clone()),
+            marks: marks.clone(),
+            grid: order.grid,
+            plane,
+            through: v.through,
+        };
+        if let (Some(id), true) = (v.shown, v.drawn.as_ref() == Some(&now)) {
+            picture(ui, rect, round, id);
+            return;
+        }
         let (texture, new) = painter.paint(&mut self.ev, &order);
         if new || v.shown.is_none() {
             let seen =
@@ -1035,6 +1073,8 @@ impl App {
                 None => v.shown = Some(r.register_native_texture(&state.device, &seen, how)),
             }
         }
+        // While pictures are being read, what is there is not the last word.
+        v.drawn = (!painter.busy()).then_some(now);
         if painter.busy() {
             ui.ctx().request_repaint_after(Duration::from_millis(60));
         }

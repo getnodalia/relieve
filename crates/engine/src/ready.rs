@@ -172,14 +172,14 @@ enum Num {
 
 fn wood(k: &mut Kit) -> Result<(), String> {
     // The rings run along Z, wavier along it than across.
-    let p = k.place(0.0, Vec3::new(1.0, 1.0, 0.25))?;
+    let p = k.place(0.0, Vec3::new(1.0, 1.0, 0.12))?;
     let w = k.node(
         1.0,
         0.0,
         Kind::Waves { shape: Wave::Rings },
         &[
             ("scale", Vec3::splat(9.0)),
-            ("warp", Vec3::splat(3.0)),
+            ("warp", Vec3::splat(1.6)),
             ("detail", Vec3::splat(1.0)),
         ],
     )?;
@@ -535,9 +535,9 @@ fn lava(k: &mut Kit) -> Result<(), String> {
         (a, "value"),
         &[
             (0.0, [1.0, 0.55, 0.12]),
-            (0.02, [1.0, 0.16, 0.01]),
-            (0.055, [0.25, 0.01, 0.0]),
-            (0.09, [0.0; 3]),
+            (0.004, [1.0, 0.16, 0.01]),
+            (0.014, [0.22, 0.008, 0.0]),
+            (0.03, [0.0; 3]),
         ],
     )?;
     k.surface((glow, "color"), "emission")?;
@@ -554,7 +554,7 @@ fn lava(k: &mut Kit) -> Result<(), String> {
     k.m.base_color = Vec3::splat(0.018);
     k.m.roughness = 0.8;
     k.m.emission = Vec3::ONE;
-    k.m.emission_strength = 6.0;
+    k.m.emission_strength = 4.0;
     k.m.nodes.depth = 0.03;
     Ok(())
 }

@@ -1,16 +1,20 @@
 1 object · {} faces	1 objeto · {} caras
 3D modelling, materials and rendering.	Modelado 3D, materiales y render.
 3D view	Vista 3D
+A	A
 A copy apart from your file, to go on from if Relieve closes unexpectedly.	Una copia aparte de tu archivo, para seguir desde ella si Relieve se cierra de golpe.
 A new scene	Una escena nueva
 A picture while Relieve gets ready.	Una imagen mientras Relieve se prepara.
 About Relieve	Acerca de Relieve
 Add	Añadir
 Add camera	Añadir cámara
+Add color	Añadir color
 Add empty	Añadir vacío
 Add light	Añadir luz
 Add mesh	Añadir malla
 Add modifier	Añadir modificador
+Add node	Añadir nodo
+Adjust color	Ajustar color
 After	Después
 Again	Otra vez
 Albrecht Dürer, Melencolia I, 1514	Alberto Durero, Melencolia I, 1514
@@ -40,9 +44,11 @@ Assign material	Asignar material
 At once	De golpe
 Axes	Ejes
 Axis	Eje
+B	B
 Back	Atrás
 Backdrop	Fondo
 Background	Fondo
+Bands	Bandas
 Before	Antes
 Behind the scene	Detrás de la escena
 Bend	Curvar
@@ -51,6 +57,7 @@ Bevel	Bisel
 Bevel edges	Biselar aristas
 Board	Tabla
 Boolean	Booleana
+Border	Borde
 Both sides	Las dos caras
 Bottle	Botella
 Bottom	Abajo
@@ -58,14 +65,22 @@ Bounces	Rebotes
 Bowl	Cuenco
 Box	Caja
 Brass	Latón
+Brick wall	Muro de ladrillo
+Bricks	Ladrillos
 Bridge edge loops	Unir bucles de aristas
+Brightness	Brillo del color
 By its seams	Por sus costuras
 Camera	Cámara
 Cancel	Cancelar
+Car paint	Pintura de coche
 Celadon glaze	Esmalte celadón
+Cells	Celdas
 Centimeters	Centímetros
+Change	Cambio
 Charts	Por partes
 Check for updates…	Buscar actualizaciones…
+Checker	Cuadros
+Checkered floor	Suelo de cuadros
 Choose an object	Elige un objeto
 Choose…	Elegir…
 Circle	Círculo
@@ -78,10 +93,14 @@ Close	Cerrar
 Closed	Cerrada
 Cloth	Tela
 Color	Color
+Color or place	Color o lugar
+Color ramp	Rampa de color
 Colors	Colores
 Colours, language and size of the window.	Los colores, el idioma y el tamaño de la ventana.
 Combine solids	Combinar sólidos
+Concrete	Hormigón
 Cone	Cono
+Contrast	Contraste
 Copies	Copias
 Counts in the status bar	Recuento en la barra de estado
 Cube	Cubo
@@ -91,20 +110,31 @@ Cylinder	Cilindro
 Dark	Oscuro
 Dark background	Oscuro
 Dark theme	Oscuro
+Darken	Oscurecer
 Deform	Deformar
 Delete	Eliminar
+Delete all nodes	Borrar todos los nodos
 Delete it	Eliminarla
 Delete material	Eliminar material
+Delete nodes	Borrar nodos
 Depth	Profundidad
 Detail	Detalle
+Difference	Diferencia
+Direction	Dirección
+Disorder	Desorden
 Displace	Desplazar
 Dissolve edges	Disolver aristas
 Distance	Distancia
+Distortion	Distorsión
+Divide	Dividir
 Divisions	Divisiones
 Do not save	No guardar
+Does	Operación
 Done	Dejarlo así
+Drag from a dot to link nodes, to nothing to add one. Drag a number to change it. X deletes.	Arrastra desde un punto para unir nodos, o al vacío para añadir uno. Arrastra un número para cambiarlo. X borra.
 Drop a scene or a model anywhere to open it.	Suelta una escena o un modelo en cualquier parte para abrirlo.
 Duplicate	Duplicar
+Duplicate nodes	Duplicar nodos
 E extrudes, I insets, Ctrl+B bevels, Ctrl+R cuts a loop. Tab goes back to objects.	E extruye, I inserta, Ctrl+B bisela, Ctrl+R corta un bucle. Tab vuelve a los objetos.
 Each face alone	Cada cara por separado
 Edge loop	Bucle de aristas
@@ -113,6 +143,7 @@ Edit	Editar
 Edit mode	Modo de edición
 Emission	Emisión
 Empty	Vacío
+Empty material	Material vacío
 Empty scene	Escena vacía
 Enter	Intro
 Even	Equilibrada
@@ -131,6 +162,8 @@ Fill	Rellenar
 Fill light	Luz de relleno
 Filmic	Cine
 Final	Final
+Find a node	Buscar un nodo
+First color	Primer color
 Fixed step	Paso fijo
 Flat	Plano
 Flat side views	Vistas laterales planas
@@ -144,21 +177,30 @@ For smoke or fog in the air, set Refraction to 1.	Para humo o niebla en el aire,
 Forget	Olvidar
 Forget recent files	Olvidar los archivos recientes
 Forward	Hacia delante
+Fraction	Parte decimal
 Frame all	Encuadrar todo
 Frame selected	Encuadrar lo seleccionado
+From	Desde
 From the front, the top and the other sides there is no perspective, as in drawings.	Desde delante, desde arriba y desde los otros lados no hay perspectiva, como en los planos.
+From the middle	Desde el centro
+From the nodes	De los nodos
 Front	Delante
 G moves, R turns, S scales. Tab goes into the mesh. Middle button turns the view.	G mueve, R gira, S escala. Tab entra en la malla. El botón central gira la vista.
 Getting things ready…	Preparándolo todo…
+Give this a material to work on its nodes	Dale un material para trabajar en sus nodos
 Glass	Cristal
 Glow	Brillo
 Go on where you were?	¿Seguir donde lo dejaste?
+Gradient	Degradado
+Greater than	Mayor que
 Grid	Cuadrícula
 Grid on the ground	Cuadrícula en el suelo
 Ground	Suelo
+Hammered copper	Cobre martillado
 Handles on the selection	Tiradores en la selección
 Height	Alto
 Hide	Ocultar
+Holds numbers	Contiene números
 Hollow	Hueco
 Home	Inicio
 Home key	Inicio
@@ -171,6 +213,7 @@ How large text and controls are.	El tamaño del texto y de los controles.
 How lengths are shown and typed. Each scene can change its own.	Cómo se ven y se escriben las longitudes. Cada escena puede cambiar las suyas.
 How often each point is looked at before the rendered view rests. More is cleaner and takes longer.	Cuántas veces se mira cada punto antes de que la vista renderizada descanse. Con más queda más limpia y tarda más.
 How the mouse moves you around the scene.	Cómo te mueve el ratón por la escena.
+Hue	Tono
 Icosphere	Icosfera
 Import…	Importar…
 In pictures	En las imágenes
@@ -188,10 +231,16 @@ Jar	Tarro
 Join	Unir
 Join in the map	Unir en el mapa
 Join within	Unir a menos de
+Joint	Junta
+Joint color	Color de la junta
+Keep its edge	Seguir su borde
 Keep the shape	Conservar la forma
 Keyboard shortcuts	Atajos de teclado
 Kind	Tipo
 Language	Idioma
+Lava	Lava
+Least	El menor
+Leather	Cuero
 Leave it as it was	Volver a como estaba
 Left	Izquierda
 Length	Longitud
@@ -203,18 +252,24 @@ Light	Luz
 Light background	Claro
 Light goes straight through, as in a window or a bubble.	La luz pasa recta, como en una ventana o una pompa.
 Light theme	Claro
+Lighten	Aclarar
 Limestone	Caliza
+Link nodes	Unir nodos
 Linked	Conectado
 List	Lista
+List nodes	Listar nodos
 Location	Posición
 Long	Largo
 Look for updates	Buscar actualizaciones
 Loop cut	Corte en bucle
+Make patterns with nodes	Crear patrones con nodos
+Marble	Mármol
 Margin	Margen
 Mark seam	Marcar costura
 Material	Material
 Material of the cut	Material del corte
 Materials	Materiales
+Math	Cálculo
 Maximize	Maximizar
 Measure	Medir
 Measurements	Medidas
@@ -227,33 +282,44 @@ Middle button	Botón central
 Millimeters	Milímetros
 Minimize	Minimizar
 Mirror	Simetría
+Mirrored	En espejo
+Mix	Mezclar
 Modelling	Modelado
 Models	Modelos
 Modifiers	Modificadores
 Modifiers change the shape and leave the mesh as it is, so they can be changed or taken off at any time.	Los modificadores cambian la forma sin tocar la malla, así que se pueden cambiar o quitar cuando quieras.
 Monolith	Monolito
 More	Más
+Most	El mayor
 Mouse	Ratón
 Move	Mover
 Move in the map	Mover en el mapa
 Move modifier	Mover modificador
+Move nodes	Mover nodos
 Move the view	Mover la vista
 Movement	Movimiento
 Moves	Con movimiento
 Moves the view	Mueve la vista
+Multiply	Multiplicar
 Name	Nombre
 Navigation	Navegación
 Nearer or farther	Más cerca o más lejos
 Never	Nunca
 New	Nuevo
+New from	Nuevo desde
 New material	Material nuevo
+New ready-made material	Nuevo material listo para usar
 New scenes	Escenas nuevas
+New to	Nuevo hasta
 No background	Sin fondo
 No perspective from the front, the top and the other sides.	Sin perspectiva desde delante, desde arriba y desde los otros lados.
 No setting has those words.	Ningún ajuste tiene esas palabras.
 No, {} open edges	No, {} aristas abiertas
 Nodalia window controls	Controles de ventana de Nodalia
 Nodalia's	Los de Nodalia
+Nodes	Nodos
+Nodes make patterns by themselves: right click adds one	Los nodos crean patrones por sí solos: el clic derecho añade uno
+Noise	Ruido
 None	Nada
 Normal	Normal
 Not saved	Sin guardar
@@ -270,18 +336,21 @@ Opacity	Opacidad
 Opaque	Opaco
 Open borders	Bordes abiertos
 Open the copy	Abrir la copia
+Open the nodes	Abrir los nodos
 Opening {}…	Abriendo {}…
 Open…	Abrir…
 Operation	Operación
 Origin to geometry	Origen a la geometría
 Orthographic	Ortográfica
 Over the map: drag a piece to move it, G moves, R turns, S scales. U unwraps again.	Sobre el mapa: arrastra una pieza para moverla, G mueve, R gira, S escala. U vuelve a desplegar.
+Overlay	Superponer
 Own	Propio
 Pack the map	Encajar el mapa
 Paper	Papel
 Parent to active	Emparentar al activo
 Part of Nodalia · Creator	Parte de Nodalia · Creator
 Parts	Partes
+Past its edge	Fuera del borde
 Pattern	Patrón
 Pearl	Perla
 Perimeter	Perímetro
@@ -291,6 +360,7 @@ Picture	Imagen
 Picture saved	Imagen guardada
 Pictures	Imágenes
 Piece of the texture map	Pieza del mapa de textura
+Place	Lugar
 Plain	Simple
 Plane	Plano
 Plinth	Peana
@@ -302,12 +372,14 @@ Position	Posición
 Power	Potencia
 Precision	Precisión
 Preferences	Preferencias
+Previews	Vistas previas
 Projection	Proyección
 Proportional editing (O)	Edición proporcional (O)
 Put the camera here	Poner la cámara aquí
 Quality	Calidad
 Quarter turn	Cuarto de vuelta
 Radius	Radio
+Range	Rango
 Raw clay	Barro crudo
 Ready: {} samples	Listo: {} muestras
 Recalculate normals	Recalcular normales
@@ -318,6 +390,7 @@ Relief	Relieve de superficie
 Relieve	Relieve
 Relieve closed without saving a scene. There is a safety copy of it.	Relieve se cerró sin guardar una escena. Hay una copia de seguridad.
 Relieve scenes	Escenas de Relieve
+Remainder	Resto
 Remove from recent files	Quitar de los recientes
 Remove modifier	Quitar modificador
 Remove noise	Quitar el ruido
@@ -326,8 +399,10 @@ Render image	Renderizar imagen
 Rendered	Renderizado
 Rendered view	Vista renderizada
 Rendering	Renderizado
+Repeat	Repetir
 Restore	Restaurar
 Right	Derecha
+Rim	Contorno
 Ring	Anillo
 Rings	Anillos
 Rotate	Girar
@@ -335,9 +410,12 @@ Rotate in the map	Girar en el mapa
 Rotation	Rotación
 Rough and metal	Rugosidad y metal
 Roughness	Rugosidad
+Round down	Redondear abajo
+Rusty iron	Hierro oxidado
 Safety	Seguridad
 Safety copies	Copias de seguridad
 Samples	Muestras
+Saturation	Saturación
 Save	Guardar
 Save as…	Guardar como…
 Save picture…	Guardar imagen…
@@ -347,9 +425,11 @@ Scale	Escala
 Scale in the map	Escalar en el mapa
 Scene	Escena
 Scenes and models	Escenas y modelos
+Screen	Trama
 Seams	Costuras
 Search	Buscar
 Search the scene	Buscar en la escena
+Second color	Segundo color
 See through	Ver a través
 See-through	Transparente
 Segments	Segmentos
@@ -364,8 +444,10 @@ Set camera	Ajustar cámara
 Set light	Ajustar luz
 Set material	Ajustar material
 Set modifier	Ajustar modificador
+Set node	Ajustar nodo
 Set object	Ajustar objeto
 Set picture	Poner imagen
+Set relief	Ajustar relieve
 Set render	Ajustar render
 Set size	Poner tamaño
 Set transform	Ajustar transformación
@@ -376,8 +458,11 @@ Shade	Sombreado
 Shade flat	Sombreado plano
 Shade smooth	Sombreado suave
 Shading	Sombreado
+Shape	Forma
 Sharp above	Marcada a partir de
 Sharp edges	Aristas marcadas
+Sharp pixels	Píxeles nítidos
+Sharpness	Nitidez
 Sheen	Brillo de tela
 Shift	Mayús
 Shift + X, Y, Z	Mayús + X, Y, Z
@@ -388,6 +473,7 @@ Show Home	Mostrar Inicio
 Show all	Mostrar todo
 Show the loading banner	Mostrar la pantalla de carga
 Shown	A la vista
+Sine	Seno
 Size	Tamaño
 Sky	Cielo
 Slate	Pizarra
@@ -396,15 +482,19 @@ Slowly	Despacio
 Smoke	Humo
 Smooth	Suavizar
 Smooth vertices	Suavizar vértices
+Soft	Suave
 Soft edge	Borde suave
 Softness	Suavidad
 Solid	Sólido
 Source code	Código fuente
 Sphere	Esfera
+Split	Separar
 Split above	Partir a partir de
 Spot	Foco
 Spotlight	Foco
+Square root	Raíz cuadrada
 Standard	Estándar
+Start	Inicio
 Start and files	Inicio y archivos
 Start with	Empezar con
 Step to move	Salto al mover
@@ -423,6 +513,7 @@ Tab goes into the mesh, to work on its map	Tab entra en la malla para trabajar e
 Take off	Quitar
 Taper	Afilar
 Terracotta	Terracota
+Terrazzo	Terrazo
 Text	Texto
 Texture map	Mapa de textura
 Textures	Texturas
@@ -449,6 +540,7 @@ Threshold	Umbral
 Times	Veces
 Tint	Tinte
 Tinted at	Teñido a
+To	Hasta
 To the inside	Hacia dentro
 Tone	Tono
 Top	Arriba
@@ -473,6 +565,8 @@ Undo	Deshacer
 Unfold	Desplegar
 Unite	Unir en uno
 Units	Unidades
+Unlink	Soltar
+Unlink nodes	Soltar nodos
 Untitled	Sin título
 Unwrap	Desplegar UV
 Unwrap: {}	Desplegar UV: {}
@@ -480,12 +574,15 @@ Unwrapped	Desplegada
 Up	Arriba
 Use this camera	Usar esta cámara
 Usual sizes	Tamaños habituales
+Value	Valor
 Varnish	Barniz
+Varnish roughness	Rugosidad del barniz
 Version {}	Versión {}
 Vertices	Vértices
 View	Ver
 Visibility	Visibilidad
 Volume	Volumen
+Waves	Ondas
 Website	Sitio web
 Weld	Soldar
 What the New command starts with. The cube comes with a light and a camera.	Con qué empieza la orden Nuevo. El cubo viene con una luz y una cámara.
@@ -493,6 +590,7 @@ What the view shows besides the scene.	Lo que la vista enseña además de la esc
 Wheel	Rueda
 When Relieve starts	Al abrir Relieve
 Whether things move from one state to another or change at once.	Si las cosas se mueven de un estado a otro o cambian de golpe.
+Whole object	Objeto entero
 Whole pieces	Piezas enteras
 Wide	Angular
 Width	Ancho
@@ -505,14 +603,20 @@ With a cube	Con un cubo
 With children	Con sus hijos
 With the pointer	Con el puntero
 Without perspective	Sin perspectiva
+Without sign	Sin signo
 Without that axis	Sin ese eje
+Wood	Madera
 Work	Trabajo
 World	Mundo
+X or red	X o rojo
+Y or green	Y o verde
 Yes	Sí
+Z or blue	Z o azul
 Zenith	Cenit
 Zoom speed	Velocidad del zoom
 Zoom the other way	Zoom al revés
 a light needs finite numbers	una luz necesita números finitos
+a material can have up to {} nodes	un material puede tener hasta {} nodos
 a modifier cannot become another kind; add a new one	un modificador no puede pasar a ser de otro tipo; añade uno nuevo
 a name must have from 1 to 200 letters	un nombre debe tener de 1 a 200 letras
 a picture was left out: {}	se dejó fuera una imagen: {}
@@ -564,6 +668,10 @@ the glTF is not sound JSON: {}	el glTF no es un JSON correcto: {}
 the materials could not be read: {}	no se pudieron leer los materiales: {}
 the mesh has no texture map; unwrap it first	la malla no tiene mapa de textura; despliégala antes
 the mesh is broken: {}	la malla está rota: {}
+the nodes have too many numbers	los nodos tienen demasiados números
+the nodes hold too many values at a time	los nodos guardan demasiados valores a la vez
+the nodes take too many steps	los nodos necesitan demasiados pasos
+the nodes would go round in a circle	los nodos darían vueltas en círculo
 the object being edited is gone	el objeto que se editaba ya no está
 the object has no modifiers	el objeto no tiene modificadores
 the object is flat; reset its scale first	el objeto está aplastado; restablece antes su escala
@@ -584,6 +692,7 @@ there are unsaved changes; save them, or give “discard”: true	hay cambios si
 there is no camera	no hay ninguna cámara
 there is no picture	no hay ninguna imagen
 there is no such edge	no existe esa arista
+there is no such node	no existe ese nodo
 there is nothing left	no queda nada
 there is nothing to adjust	no hay nada que ajustar
 there is nothing to redo	no hay nada que rehacer
@@ -617,5 +726,6 @@ without {}	sin {}
 “{}” needs selected vertices, edges or faces in edit mode	«{}» necesita vértices, aristas o caras seleccionados en el modo de edición
 “{}” needs something selected	«{}» necesita algo seleccionado
 “{}” pictures were left out	se dejaron fuera las imágenes «{}»
+“{}” was written without what its nodes make	«{}» se guardó sin lo que crean sus nodos
 “{}” works inside a mesh; enter edit mode first	«{}» funciona dentro de una malla; entra antes en el modo de edición
 “{}” works on whole objects; leave edit mode first	«{}» funciona con objetos enteros; sal antes del modo de edición

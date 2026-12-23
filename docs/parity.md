@@ -1,6 +1,6 @@
 # Parity matrix
 
-Matrix revision: 7 · Reviewed: 2026-12-23 · App version at review: 0.1.0
+Matrix revision: 8 · Reviewed: 2026-12-23 · App version at review: 0.1.0
 Method version: 1 · Targets: Blender (its user manual); no file or screen of it was compared
 Platforms verified: Linux (software rendering, no physical GPU)
 
@@ -23,7 +23,8 @@ programs, 4 an independent reference. No percentages are claimed at this revisio
 | Modifiers | functional | `modifier.*` | 1 | eleven kinds |
 | Booleans (join, cut, cross) | functional | `object.boolean`, modifier | 4 | closed solids that do not pass through themselves; 411 results had the volume another engine (Manifold) gives |
 | Unwrap, seams | functional | `uv.*` | 3 | pieces are moved, turned, scaled, joined and packed by hand or by command, but nothing is pinned or relaxed; 321 downloaded models were unwrapped, lengths off by 15% in the median |
-| Materials with textures | functional | `material.*` | 1 | varnish, sheen, tinted glass and even smoke, checked against known results; no nodes, and no pictures for varnish, sheen or smoke |
+| Materials with textures | functional | `material.*` | 1 | varnish, sheen, tinted glass and even smoke, checked against known results; no pictures for varnish, sheen or smoke |
+| Material nodes | functional | `node.*`, `material.ready` | 1 | nineteen kinds and twelve ready-made materials; the path tracer and the GPU view gave the same numbers for each kind; no groups, no curves; glTF and OBJ files are written without them, with a warning |
 | Lights, cameras, sky | functional | `light.*`, `camera.*`, `world.set`, `world.picture` | 1 | the working view shows no shadows from the sky |
 | Units and measuring | functional | `scene.units`, `measure`, `transform.size`, the ruler | 1 | lengths only: angles are always degrees; the ruler's marks are not kept in the scene |
 | GPU view | functional | the window | 1 | not tried on a physical GPU |
@@ -34,7 +35,7 @@ programs, 4 an independent reference. No percentages are claimed at this revisio
 | `.relieve` files, recovery | functional | `file.*` | 2 | |
 | glTF and GLB | functional | `file.import`, `file.export` | 4 | 82 downloaded files kept triangles, areas, pictures and texture maps; 1288 written files had no error in the glTF validator (and later one of ours with varnish, sheen and volume); smoke has no place in glTF and is left out |
 | OBJ, STL, PLY | functional | `file.import`, `file.export` | 4 | 1206 downloaded files compared with trimesh and plyfile on the way in and out |
-| Sculpting, animation, nodes, simulation, USD, FBX | planned | | 0 | |
+| Sculpting, animation, geometry nodes, simulation, USD, FBX | planned | | 0 | |
 
 ## B. Whole jobs
 
@@ -45,6 +46,7 @@ programs, 4 an independent reference. No percentages are claimed at this revisio
 
 ## Revision history
 
+- 2026-12-23, revision 8: materials from nodes.
 - 2026-12-23, revision 7: the first release, 0.1.0.
 - 2026-12-23, revision 6: pictures of the sky all around as light (HDR, EXR, PNG, JPEG).
 - 2026-12-22, revision 5: units and measuring, opening files from the file manager, updates.

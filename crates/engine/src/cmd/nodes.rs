@@ -7,7 +7,9 @@ use crate::params::{patched, Params};
 use crate::ready::{ready, READY};
 use crate::{Done, EngineError, Session};
 use glam::{Vec2, Vec3};
-use relieve_scene::nodes::{kinds, surface_sockets, Kind, Link, NodeId, Socket, SocketKind};
+use relieve_scene::nodes::{
+    fitting, kinds, surface_sockets, Kind, Link, NodeId, Socket, SocketKind,
+};
 use relieve_scene::{AlphaMode, Material};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -20,7 +22,7 @@ pub(super) const LIST: &[Command] = &[
         "",
         Needs::Nothing,
         "kind: which, one of those “node.list” names; size: how big its pattern is, in metres \
-         (as the active object); assign: gives it to what is selected (true)",
+         (as the active object); name: what it is called (as its kind); assign: gives it to what is selected (true)",
         ready_made,
     ),
     edit(
@@ -31,7 +33,9 @@ pub(super) const LIST: &[Command] = &[
         Needs::Nothing,
         "material: its number or name (that of the active object); kind: what it does, one of \
          those “node.list” names; at: where it is drawn, as [x, y]; values: its inputs, as \
-         {name: number or [x, y, z]}; and its settings",
+         {name: number or [x, y, z]}; from: an output to link to it, as [node, output]; \
+         feeds: an input to link it to, as [node, input], with null for the surface; \
+         and its settings",
         |s, p| {
             let mut m = of(s, p)?;
             let name = p.need_text("kind")?;
@@ -39,7 +43,9 @@ pub(super) const LIST: &[Command] = &[
                 .ok_or_else(|| EngineError(format!("there is no kind of node “{name}”")))?;
             let at = p.vec2("at")?.unwrap_or_default();
             let id = m.nodes.add(kind, at)?;
-            change(&mut m, id, p, &["material", "kind", "at", "values"])?;
+            let own = ["material", "kind", "at", "values", "from", "feeds"];
+            change(&mut m, id, p, &own)?;
+            join(&mut m, id, p)?;
             done(s, m, json!({ "node": id }))
         },
     )
@@ -69,7 +75,8 @@ pub(super) const LIST: &[Command] = &[
         Needs::Nothing,
         "material: its number or name (that of the active object); from: the node it comes \
          from; out: which of its outputs (the first); to: the node it goes to (the surface); \
-         input: which of its inputs (the first)",
+         input: which of its inputs (the first); off: an input to unlink with it, as [node, \
+         input], with null for the surface",
         link,
     ),
     edit(
@@ -83,19 +90,11 @@ pub(super) const LIST: &[Command] = &[
         |s, p| {
             let mut m = of(s, p)?;
             let input = p.need_text("input")?;
-            let links = match p.get("to") {
-                None => &mut m.nodes.surface,
-                Some(_) => {
-                    let id = node(&m, p, "to")?;
-                    match m.nodes.node_mut(id) {
-                        Some(n) => &mut n.links,
-                        None => return Err("there is no such node".into()),
-                    }
-                }
+            let to = match p.get("to") {
+                None => None,
+                Some(_) => Some(node(&m, p, "to")?),
             };
-            if links.remove(input).is_none() {
-                return Err(EngineError(format!("nothing is linked to “{input}”")));
-            }
+            unlink(&mut m, to, input)?;
             done(s, m, Value::Null)
         },
     ),
@@ -277,6 +276,57 @@ fn change(m: &mut Material, id: NodeId, p: Params<'_>, skip: &[&str]) -> Result<
     Ok(())
 }
 
+type Ends = Option<(Option<NodeId>, String)>;
+
+/// A node, or null for the surface, and one of its sockets.
+fn ends(p: Params<'_>, name: &str) -> Result<Ends, EngineError> {
+    let wrong = |_| EngineError(format!("“{name}” must be [node, name]"));
+    let v = p.get(name).cloned();
+    v.map(serde_json::from_value).transpose().map_err(wrong)
+}
+
+fn unlink(m: &mut Material, to: Option<NodeId>, input: &str) -> Result<(), EngineError> {
+    let links = match to {
+        None => &mut m.nodes.surface,
+        Some(id) => &mut m.nodes.node_mut(id).ok_or("there is no such node")?.links,
+    };
+    match links.remove(input) {
+        Some(_) => Ok(()),
+        None => Err(EngineError(format!("nothing is linked to “{input}”"))),
+    }
+}
+
+/// Links a new node to what the parameters say it comes from and goes to.
+fn join(m: &mut Material, id: NodeId, p: Params<'_>) -> Result<(), EngineError> {
+    let info = m.nodes.node(id).ok_or("there is no such node")?.kind.info();
+    if let Some((from, out)) = ends(p, "from")? {
+        let node = from.ok_or("nothing comes out of the surface")?;
+        let source = m
+            .nodes
+            .node(node)
+            .map_or(&[][..], |n| n.kind.info().outputs);
+        let what = source.iter().find(|o| o.id == out).map(|o| o.kind);
+        let what = what.ok_or("there is no such output")?;
+        if let Some(i) = fitting(info.inputs, what) {
+            m.nodes.link(Link { node, out }, Some(id), i.id)?;
+        }
+    }
+    if let Some((to, input)) = ends(p, "feeds")? {
+        let out = info.outputs.first().map_or("", |o| o.id).to_owned();
+        feed(m, Link { node: id, out }, to, &input)?;
+    }
+    Ok(())
+}
+
+fn feed(m: &mut Material, from: Link, to: Option<NodeId>, input: &str) -> Result<(), EngineError> {
+    m.nodes.link(from, to, input)?;
+    // Opacity would do nothing in a material that is told to ignore it.
+    if to.is_none() && input == "alpha" && m.alpha_mode == AlphaMode::Opaque {
+        m.alpha_mode = AlphaMode::Blend;
+    }
+    Ok(())
+}
+
 fn link(s: &mut Session, p: Params<'_>) -> Done {
     let mut m = of(s, p)?;
     let first = |l: &[Socket]| l.first().map_or("", |s| s.id);
@@ -294,11 +344,10 @@ fn link(s: &mut Session, p: Params<'_>) -> Done {
         .and_then(|to| m.nodes.node(to))
         .map_or(surface_sockets(), |n| n.kind.info().inputs);
     let input = p.text("input")?.unwrap_or(first(inputs)).to_owned();
-    m.nodes.link(Link { node: from, out }, to, &input)?;
-    // Opacity would do nothing in a material that is told to ignore it.
-    if to.is_none() && input == "alpha" && m.alpha_mode == AlphaMode::Opaque {
-        m.alpha_mode = AlphaMode::Blend;
+    if let Some((node, name)) = ends(p, "off")? {
+        unlink(&mut m, node, &name)?;
     }
+    feed(&mut m, Link { node: from, out }, to, &input)?;
     done(s, m, Value::Null)
 }
 
@@ -374,7 +423,11 @@ fn ready_made(s: &mut Session, p: Params<'_>) -> Done {
     let label = READY.iter().find(|r| r.id == kind).map_or("", |r| r.label);
     let m = ready(kind, size)?;
     let m = Material {
-        name: s.called(label),
+        name: s.called(
+            p.text("name")?
+                .filter(|n| !n.trim().is_empty())
+                .unwrap_or(label),
+        ),
         ..m
     };
     let m = checked(s, m)?;

@@ -42,6 +42,8 @@ no account and no cloud. It is at an early stage: see [what is missing](#not-yet
 - **Materials and light.** Physically based materials with picture textures, varnish, the sheen of
   cloth, tinted glass and smoke, unwrapping by seams or charts, box, plane or sphere, a texture map
   edited by hand, lights, cameras and a sky, which can be an HDR or EXR picture of a real place.
+- **Nodes.** Materials that make their own patterns out of nineteen kinds of nodes, with a picture
+  of what each one gives, and twelve ready to use: wood, marble, bricks, rust, leather and more.
 - **Real sizes.** Scenes in millimetres, centimetres, metres, inches or feet, a ruler in the view,
   and the area, volume, lengths and angles of what is selected.
 - **Views.** A GPU view (solid, material preview) and a path tracer on the CPU for the rendered view
@@ -56,9 +58,11 @@ no account and no cloud. It is at an early stage: see [what is missing](#not-yet
 |---|---|
 | ![Relieve in the light theme with a bowl unwrapped into two pieces on the left and its mesh on the right](docs/images/relieve-textures-light.png) | ![A green bottle, a blue jar and a clay bowl on a wooden board, in soft light](docs/images/relieve-render-vases.png) |
 
+![Relieve in the dark theme: a marble vase, a red jar and a copper bowl on a round wooden board, and below them the nodes that make the wood](docs/images/relieve-nodes-dark.png)
+
 ## Not yet
 
-Sculpting, rigging and animation, node editors, simulations, USD and FBX. See
+Sculpting, rigging and animation, simulations, USD and FBX. See
 [`ROADMAP.md`](ROADMAP.md) and the [parity matrix](docs/parity.md).
 
 ## Download
