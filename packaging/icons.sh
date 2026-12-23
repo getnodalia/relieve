@@ -6,9 +6,9 @@
 #
 # Usage: packaging/icons.sh [master.png]
 #
-# The app icon itself is the portrait artwork in assets/icons/ (the 1024 px master
+# The app icon itself is the artwork in assets/icons/ (the 1024 px master
 # relieve-1024.png and the Linux sizes under hicolor/, made with nodalia-design's
-# tools/app-portrait). Without an argument the master is assets/icons/relieve-1024.png. To swap
+# tools/app-icon). Without an argument the master is assets/icons/relieve-1024.png. To swap
 # the icon, replace the artwork in assets/icons/ first, then run this. Commit the outputs and
 # update ATTRIBUTION.md.
 #

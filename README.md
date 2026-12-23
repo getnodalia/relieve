@@ -1,11 +1,37 @@
-# Relieve
+<div align="center">
+  <a href="https://getnodalia.com">
+    <img src="https://raw.githubusercontent.com/getnodalia/nodalia-web/main/assets/brand/nodalia-wordmark-badge.svg" width="150" alt="Nodalia">
+  </a>
+  <br><br>
+  <img src="assets/icons/hicolor/512x512/apps/dev.danielmiguelt.Relieve.png" width="192" alt="Relieve">
+  <h1>Relieve</h1>
+  <p><strong>The 3D application of the Nodalia suite.</strong></p>
 
-Relieve is Nodalia's 3D modelling, materials and rendering application, written in Rust with
-engines of its own. Its interface follows the Nodalia Design Language, in English and Spanish.
+  <p>
+    <img src="https://img.shields.io/badge/status-early%20stage-orange" alt="Early stage">
+    <img src="https://img.shields.io/badge/Rust-native-dea584?logo=rust&logoColor=black" alt="Native Rust">
+    <img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-2ea44f" alt="MIT OR Apache-2.0">
+  </p>
 
-It is in early development: there is no release yet.
+  <p>
+    <a href="#what-it-does">What it does</a> ·
+    <a href="#screenshots">Screenshots</a> ·
+    <a href="#download">Download</a> ·
+    <a href="#build-and-run">Build</a> ·
+    <a href="#layout">Layout</a> ·
+    <a href="#license">License</a>
+  </p>
+</div>
 
-## What works today
+<p align="center">
+  <img src="docs/images/relieve-materials-dark.png" width="100%" alt="Relieve in the dark theme with three vases on a board: tools on the left, the scene in the middle, the list of objects and the material of the selected bowl on the right">
+</p>
+
+**Relieve** is Nodalia's 3D modelling, materials and rendering application, written in Rust with
+engines of its own. Its interface follows the Nodalia Design Language, in English and Spanish, with
+no account and no cloud. It is at an early stage: see [what is missing](#not-yet).
+
+## What it does
 
 - **Modelling.** Ten primitives, edit mode with vertex, edge and face selection, extrude, inset,
   bevel, loop cut, subdivide, fill, bridge, merge, dissolve, move, rotate and scale with axis locks
@@ -24,12 +50,34 @@ It is in early development: there is no release yet.
 - **From a script.** Every action is a command with an id, which the window, the command line and
   the control channel all run.
 
+## Screenshots
+
+| The texture map of a mesh, edited beside it | A still from the path tracer |
+|---|---|
+| ![Relieve in the light theme with a bowl unwrapped into two pieces on the left and its mesh on the right](docs/images/relieve-textures-light.png) | ![A green bottle, a blue jar and a clay bowl on a wooden board, in soft light](docs/images/relieve-render-vases.png) |
+
 ## Not yet
 
 Sculpting, rigging and animation, node editors, simulations, USD and FBX. See
 [`ROADMAP.md`](ROADMAP.md) and the [parity matrix](docs/parity.md).
 
-## Running it
+## Download
+
+Packages are on the [releases page](https://github.com/getnodalia/relieve/releases/latest). None is
+signed with a developer certificate, so the first start asks you to confirm.
+
+| System | File | Notes |
+|---|---|---|
+| Linux x86_64 | `relieve-<version>-linux-x86_64.AppImage` | Make it executable and run it. |
+| | `.deb`, `.rpm`, `.tar.gz` of the same name | `sudo apt install ./relieve-<version>-linux-x86_64.deb`, `sudo dnf install ./relieve-<version>-linux-x86_64.rpm`, or unpack the tarball. |
+| macOS | `relieve-<version>-macos-universal.dmg` | Intel and Apple silicon. Ad hoc signed, not notarized: open the app with right click, Open. |
+| Windows x64 | `relieve-<version>-windows-x64.msi` | SmartScreen warns on the first start (More info, Run anyway). |
+| | `relieve-<version>-windows-x64-portable.zip` | Unpack anywhere. |
+
+Each has the application and the `relieve-cli` command. Checksums are in `SHA256SUMS` (Linux),
+`SHA256SUMS-macos` and `SHA256SUMS-windows`.
+
+## Build and run
 
 ```bash
 cargo run --release -p relieve                       # the application
@@ -52,4 +100,6 @@ On Linux the build needs the development packages of xkbcommon, Wayland, X11 and
 | `crates/viewport` | The GPU view |
 | `apps/relieve`, `apps/relieve-cli` | The window and the command line |
 
-Licence: MIT OR Apache-2.0. Pictures and their sources are in [`ATTRIBUTION.md`](ATTRIBUTION.md).
+## License
+
+`MIT OR Apache-2.0`. See [`LICENSE-MIT`](LICENSE-MIT) and [`LICENSE-APACHE`](LICENSE-APACHE). Pictures and their sources are in [`ATTRIBUTION.md`](ATTRIBUTION.md).

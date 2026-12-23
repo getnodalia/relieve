@@ -1,6 +1,6 @@
 # Parity matrix
 
-Matrix revision: 6 · Reviewed: 2026-12-23 · App version at review: 0.1.0-dev
+Matrix revision: 7 · Reviewed: 2026-12-23 · App version at review: 0.1.0
 Method version: 1 · Targets: Blender (its user manual); no file or screen of it was compared
 Platforms verified: Linux (software rendering, no physical GPU)
 
@@ -30,7 +30,7 @@ programs, 4 an independent reference. No percentages are claimed at this revisio
 | Path traced stills, PNG and EXR | functional | `render.image`, `relieve-cli render` | 1 | CPU only |
 | Noise removal | functional | `render.set` (`clean`) | 1 | finished pictures only; on one scene of ours the squared error fell 5 to 7 times against a picture of 2048 paths; not compared with other denoisers |
 | Opening files from the file manager | functional | the window | 1 | tried on Linux only |
-| Looking for updates | experimental | the window | 1 | there is no release yet, so no update has been installed |
+| Looking for updates | experimental | the window | 1 | 0.1.0 is the first release, so no update has been installed yet |
 | `.relieve` files, recovery | functional | `file.*` | 2 | |
 | glTF and GLB | functional | `file.import`, `file.export` | 4 | 82 downloaded files kept triangles, areas, pictures and texture maps; 1288 written files had no error in the glTF validator (and later one of ours with varnish, sheen and volume); smoke has no place in glTF and is left out |
 | OBJ, STL, PLY | functional | `file.import`, `file.export` | 4 | 1206 downloaded files compared with trimesh and plyfile on the way in and out |
@@ -45,6 +45,7 @@ programs, 4 an independent reference. No percentages are claimed at this revisio
 
 ## Revision history
 
+- 2026-12-23, revision 7: the first release, 0.1.0.
 - 2026-12-23, revision 6: pictures of the sky all around as light (HDR, EXR, PNG, JPEG).
 - 2026-12-22, revision 5: units and measuring, opening files from the file manager, updates.
 - 2026-12-22, revision 4: varnish, sheen, tinted glass, smoke and noise removal.
