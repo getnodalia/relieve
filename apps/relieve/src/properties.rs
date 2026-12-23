@@ -16,8 +16,8 @@ use relieve_engine::Mode;
 use relieve_mesh::modifier::Modifier;
 use relieve_mesh::{Axis, BooleanKind, DeformKind};
 use relieve_scene::{
-    AlphaMode, CameraKind, LightKind, Material, Object, ObjectKind, Texture, ToneMap, Unit,
-    WorldKind,
+    AlphaMode, CameraKind, ImageId, LightKind, Material, Object, ObjectKind, Texture, ToneMap,
+    Unit, WorldKind,
 };
 use serde_json::{json, Value};
 
@@ -1119,42 +1119,16 @@ impl App {
         says: &str,
         t: Option<Texture>,
     ) {
-        let name = t
-            .and_then(|t| self.session.scene().image(t.image))
-            .map(|i| i.name.clone());
-        w::row(ui, look, says, |ui| {
-            let gap = if t.is_some() { w::TALL + 6.0 } else { 0.0 };
-            let (rect, r) =
-                ui.allocate_exact_size(vec2(ui.available_width() - gap, w::TALL), Sense::click());
-            let text = name.unwrap_or_else(|| tr("Choose…"));
-            r.widget_info(|| {
-                egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{says}: {text}"))
-            });
-            let (rest, over) = w::fills(look);
-            ui.painter().rect_filled(
-                rect,
-                CornerRadius::same(w::ROUND),
-                if r.hovered() { over } else { rest },
-            );
-            let ink = if t.is_some() {
-                look.palette.text_primary
-            } else {
-                look.palette.text_tertiary
-            };
-            let at = pos2(rect.left() + 9.0, rect.center().y);
-            let font = egui::FontId::proportional(12.5);
-            crate::outliner::cut(ui, at, rect.width() - 16.0, &text, font, color(ink));
-            if r.clicked() {
-                self.ask(ui.ctx(), Ask::Picture(slot));
-            }
-            if t.is_some() && w::tool(ui, look, "close", &tr("Take off"), false, w::TALL).clicked()
-            {
-                self.run(
-                    "material.picture",
-                    &json!({"material": m.id, "slot": slot, "path": false}),
-                );
-            }
-        });
+        let off = json!({"material": m.id, "slot": slot, "path": false});
+        let image = t.map(|t| t.image);
+        self.picture_row(
+            ui,
+            look,
+            says,
+            image,
+            Ask::Picture(slot),
+            ("material.picture", &off),
+        );
         if let Some(t) = t {
             w::row(ui, look, "", |ui| {
                 let mut v = wide(t.scale.x);
@@ -1171,26 +1145,94 @@ impl App {
         }
     }
 
+    /// Shows a picture by its name, to choose another or take it off.
+    fn picture_row(
+        &mut self,
+        ui: &mut Ui,
+        look: &Look,
+        says: &str,
+        image: Option<ImageId>,
+        ask: Ask,
+        off: (&'static str, &Value),
+    ) {
+        let name = image
+            .and_then(|i| self.session.scene().image(i))
+            .map(|i| i.name.clone());
+        let there = image.is_some();
+        w::row(ui, look, says, |ui| {
+            let gap = if there { w::TALL + 6.0 } else { 0.0 };
+            let (rect, r) =
+                ui.allocate_exact_size(vec2(ui.available_width() - gap, w::TALL), Sense::click());
+            let text = name.unwrap_or_else(|| tr("Choose…"));
+            r.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{says}: {text}"))
+            });
+            let (rest, over) = w::fills(look);
+            ui.painter().rect_filled(
+                rect,
+                CornerRadius::same(w::ROUND),
+                if r.hovered() { over } else { rest },
+            );
+            let ink = if there {
+                look.palette.text_primary
+            } else {
+                look.palette.text_tertiary
+            };
+            let at = pos2(rect.left() + 9.0, rect.center().y);
+            let font = egui::FontId::proportional(12.5);
+            crate::outliner::cut(ui, at, rect.width() - 16.0, &text, font, color(ink));
+            if r.clicked() {
+                self.ask(ui.ctx(), ask);
+            }
+            if there && w::tool(ui, look, "close", &tr("Take off"), false, w::TALL).clicked() {
+                self.run(off.0, off.1);
+            }
+        });
+    }
+
     fn world_page(&mut self, ui: &mut Ui, look: &Look) {
         let now = self.session.scene().world;
-        let names = [tr("One color"), tr("Sky")];
-        let on = usize::from(now.kind == WorldKind::Sky);
+        let names = [tr("One color"), tr("Sky"), tr("Picture")];
+        let on = match now.kind {
+            WorldKind::Flat => 0,
+            WorldKind::Sky => 1,
+            WorldKind::Picture => 2,
+        };
         if let Some(i) = w::row(ui, look, &tr("Background"), |ui| {
             w::pick(ui, look, "world", &names, on)
         }) {
-            self.run(
-                "world.set",
-                &json!({"kind": if i == 1 { "sky" } else { "flat" }}),
-            );
+            let kind = ["flat", "sky", "picture"].get(i);
+            // There is nothing to show until one is chosen.
+            if i == 2 && now.picture.is_none() {
+                self.ask(ui.ctx(), Ask::Sky);
+            } else {
+                self.run("world.set", &json!({ "kind": kind }));
+            }
         }
         ui.add_space(5.0);
+        if on == 2 {
+            let off = json!({ "path": false });
+            let off = ("world.picture", &off);
+            self.picture_row(ui, look, &tr("Picture"), now.picture, Ask::Sky, off);
+            ui.add_space(5.0);
+            let n = Number::new(-3600.0..=3600.0, 1.0, 1).unit("°");
+            self.number_of(
+                ui,
+                look,
+                &tr("Turn"),
+                now.turn,
+                &n,
+                ("world.set", "turn", &json!({})),
+            );
+            ui.add_space(5.0);
+        }
         let sky = [
             ("Up", "zenith", now.zenith),
             ("Horizon", "horizon", now.horizon),
             ("Ground", "ground", now.ground),
         ];
         let flat = [("Color", "horizon", now.horizon)];
-        let list = if on == 1 { &sky[..] } else { &flat[..] };
+        let list = [&flat[..], &sky[..], &[]][on];
         for (says, key, c) in list {
             let mut c = c.to_array();
             if w::row(ui, look, &tr(says), |ui| w::tint(ui, look, key, &mut c)) {

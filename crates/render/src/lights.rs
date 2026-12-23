@@ -3,6 +3,7 @@
 
 use crate::bvh::{Ray, Tri};
 use crate::sample::{basis, cone};
+use crate::sky::Sky;
 use glam::{Mat4, Vec2, Vec3};
 use relieve_scene::{Light, LightKind};
 use std::f32::consts::{PI, TAU};
@@ -34,6 +35,8 @@ enum Shape {
         area: f32,
         both: bool,
     },
+    /// All around.
+    Sky,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -53,6 +56,8 @@ pub(crate) struct Lights {
     sums: Vec<f32>,
     /// Those that are not faces, which rays must be tried against one by one.
     loose: Vec<u32>,
+    /// The one all around.
+    sky: Option<u32>,
 }
 
 /// A point chosen on a light, seen from somewhere.
@@ -168,6 +173,25 @@ impl Lights {
         Some(self.lamps.len() as u32 - 1)
     }
 
+    /// The light from all around, with as much power as `light` on every square metre.
+    pub fn add_sky(&mut self, light: f32, size: f32) {
+        if !light.is_finite() || light <= 0.0 {
+            return;
+        }
+        self.sky = Some(self.lamps.len() as u32);
+        self.lamps.push(Lamp {
+            shape: Shape::Sky,
+            radiance: Vec3::ZERO,
+            share: light * PI * size * size,
+        });
+    }
+
+    /// The share of the samples that go to the light from all around.
+    pub fn share_of_sky(&self) -> f32 {
+        let l = self.sky.and_then(|i| self.lamps.get(i as usize));
+        l.map_or(0.0, |l| l.share)
+    }
+
     pub fn finish(&mut self) {
         let total: f32 = self.lamps.iter().map(|l| l.share).sum();
         let even = 0.1 / self.lamps.len().max(1) as f32;
@@ -188,10 +212,20 @@ impl Lights {
     }
 
     /// Chooses a light and a point on it to look at from `p`.
-    pub fn aim(&self, p: Vec3, pick: f32, u: Vec2) -> Option<Aim> {
+    pub fn aim(&self, sky: Option<&Sky>, p: Vec3, pick: f32, u: Vec2) -> Option<Aim> {
         let i = self.sums.partition_point(|s| *s <= pick);
         let l = self.lamps.get(i.min(self.lamps.len().checked_sub(1)?))?;
         let mut aim = match l.shape {
+            Shape::Sky => {
+                let sky = sky?;
+                let (dir, pdf) = sky.aim(u);
+                Aim {
+                    dir,
+                    far: f32::MAX,
+                    light: Glow::Light(sky.light(dir)),
+                    pdf,
+                }
+            }
             Shape::Sun { to, cos } => {
                 let (x, y) = basis(to);
                 let d = cone(u, cos);
@@ -339,7 +373,7 @@ impl Lights {
                         each(l.radiance, l.share * t * t / (cos * area));
                     }
                 }
-                Shape::Face { .. } => {}
+                Shape::Face { .. } | Shape::Sky => {}
             }
         }
     }

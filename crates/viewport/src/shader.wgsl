@@ -18,9 +18,9 @@ struct Frame {
     right: vec4f,
     up: vec4f,
     size: vec4f,     // pixels, pixels per point, lamps
-    horizon: vec4f,  // w: 1 for a sky
+    horizon: vec4f,  // w: 1 for a sky, 2 for a picture; then x is how strong
     zenith: vec4f,   // w: exposure
-    ground: vec4f,   // w: 1 for film
+    ground: vec4f,   // w: 1 for film; for a picture, the cosine and sine of its turn
     accent: vec4f,
     grid: vec4f,
     clay: vec4f,
@@ -49,6 +49,9 @@ struct Skin {
 }
 
 @group(0) @binding(0) var<uniform> f: Frame;
+@group(0) @binding(1) var sky_t: texture_2d<f32>;
+@group(0) @binding(2) var soft_t: texture_2d_array<f32>;
+@group(0) @binding(3) var sky_s: sampler;
 @group(1) @binding(0) var<uniform> o: Thing;
 @group(2) @binding(0) var<uniform> m: Skin;
 @group(2) @binding(1) var base_t: texture_2d<f32>;
@@ -140,6 +143,45 @@ fn placed(uv: vec2f, i: i32) -> vec2f {
     return vec2f(p.x, 1.0 - p.y);
 }
 
+// Where a direction is in the picture around the scene.
+fn place_around(d: vec3f) -> vec2f {
+    let t = f.ground.xy;
+    let x = d.x * t.x + d.y * t.y;
+    let y = d.y * t.x - d.x * t.y;
+    // The angle has none to give straight up.
+    let turn = select(atan2(x, y), 0.0, abs(x) + abs(y) < 1e-7);
+    return vec2f(0.5 + turn / (2.0 * PI), acos(clamp(d.z, -1.0, 1.0)) / PI);
+}
+
+fn sky_light(d: vec3f) -> vec3f {
+    return textureSampleLevel(sky_t, sky_s, place_around(d), 0.0).rgb * f.horizon.x;
+}
+
+// Layers 0 to 5 are for a roughness from 0.25 to 1, and 6 for light from everywhere.
+fn soft_light(d: vec3f, layer: i32) -> vec3f {
+    return textureSampleLevel(soft_t, sky_s, place_around(d), layer, 0.0).rgb * f.horizon.x;
+}
+
+@fragment
+fn sky(@builtin(position) at: vec4f) -> @location(0) vec4f {
+    let p = vec2f(at.x, f.size.y - at.y) / f.size.xy * 2.0 - 1.0;
+    let far = f.from_clip * vec4f(p, 1.0, 1.0);
+    return vec4f(tone(sky_light(normalize(far.xyz / far.w - f.eye.xyz))), 1.0);
+}
+
+// What a surface that shines reflects from `d`; `n` is where it faces.
+fn world_mirror(d: vec3f, n: vec3f, rough: f32) -> vec3f {
+    if f.horizon.w < 1.5 {
+        return mix(world_light(d, 0.05 + rough), world_around(n), max(rough * rough, 0.002));
+    }
+    if rough < 0.25 {
+        return mix(sky_light(d), soft_light(d, 0), rough * 4.0);
+    }
+    let step = min((rough - 0.25) / 0.15, 5.0);
+    let below = i32(step);
+    return mix(soft_light(d, below), soft_light(d, min(below + 1, 5)), fract(step));
+}
+
 fn world_light(d: vec3f, blur: f32) -> vec3f {
     if f.horizon.w < 0.5 {
         return f.horizon.rgb;
@@ -151,6 +193,9 @@ fn world_light(d: vec3f, blur: f32) -> vec3f {
 }
 
 fn world_around(n: vec3f) -> vec3f {
+    if f.horizon.w > 1.5 {
+        return soft_light(n, 6);
+    }
     if f.horizon.w < 0.5 {
         return f.horizon.rgb;
     }
@@ -286,7 +331,7 @@ fn material(p: Point) -> @location(0) vec4f {
     // What the world gives.
     let ab = shine_all(rough, nv);
     let shine = head_on * ab.x + ab.y;
-    let mirror = mix(world_light(reflect(-v, n), 0.05 + rough), world_around(n), a);
+    let mirror = world_mirror(reflect(-v, n), n, rough);
     var body = world_around(n) * matte * (1.0 - shine) + mirror * shine;
     if has_sheen {
         body = body * under + world_around(n) * m.sheen.rgb * fuzz_all(m.sheen.w, nv);
@@ -294,7 +339,7 @@ fn material(p: Point) -> @location(0) vec4f {
     light += body * through;
     if has_coat {
         let c = shine_all(m.coat.y, cv);
-        let seen_in = mix(world_light(reflect(-v, coat_n), 0.05 + m.coat.y), world_around(coat_n), ca);
+        let seen_in = world_mirror(reflect(-v, coat_n), coat_n, m.coat.y);
         light += m.coat.x * seen_in * (0.04 * c.x + c.y);
     }
     let alpha = select(1.0, base.a, m.emission.w > 1.5);

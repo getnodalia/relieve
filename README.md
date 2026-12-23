@@ -14,8 +14,8 @@ It is in early development: there is no release yet.
   displace, deform, smooth, weld, triangulate and boolean.
 - **Solids** joined, cut and crossed with each other, at once or as a modifier.
 - **Materials and light.** Physically based materials with picture textures, varnish, the sheen of
-  cloth, tinted glass and smoke, unwrapping by seams or charts,
-  box, plane or sphere, a texture map edited by hand, lights, cameras and a sky.
+  cloth, tinted glass and smoke, unwrapping by seams or charts, box, plane or sphere, a texture map
+  edited by hand, lights, cameras and a sky, which can be an HDR or EXR picture of a real place.
 - **Real sizes.** Scenes in millimetres, centimetres, metres, inches or feet, a ruler in the view,
   and the area, volume, lengths and angles of what is selected.
 - **Views.** A GPU view (solid, material preview) and a path tracer on the CPU for the rendered view

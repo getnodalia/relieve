@@ -2607,6 +2607,7 @@ dependencies = [
  "pollster 0.4.0",
  "relieve-engine",
  "relieve-mesh",
+ "relieve-render",
  "relieve-scene",
  "wgpu",
 ]

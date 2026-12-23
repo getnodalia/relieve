@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 use crate::*;
 use glam::Vec3;
-use relieve_scene::{ObjectId, Scene};
+use relieve_scene::{Around, ObjectId, Scene, WorldKind};
 use serde_json::{json, Value};
 
 fn run(s: &mut Session, id: &str, p: Value) -> Value {
@@ -741,4 +741,57 @@ fn paths_and_units() {
     assert_eq!(s.scene().units, relieve_scene::Unit::Millimetres);
     run(&mut s, "file.new", json!({"unit": "in", "discard": true}));
     assert_eq!(s.scene().units, relieve_scene::Unit::Inches);
+}
+
+#[test]
+fn a_picture_lights_the_world_and_goes_with_the_scene() {
+    let dir = std::env::temp_dir().join(format!("relieve-sky-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("around.hdr");
+    // Four by two pixels, plain.
+    let mut bytes = b"#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 2 +X 4\n".to_vec();
+    bytes.extend([128u8, 128, 128, 129].repeat(8));
+    std::fs::write(&file, bytes).unwrap();
+    let mut s = new();
+    let before = s.scene().world;
+    assert!(fail(&mut s, "world.set", json!({"kind": "picture"})).contains("world.picture"));
+    fail(&mut s, "world.set", json!({"picture": 77}));
+    run(&mut s, "world.picture", json!({ "path": file }));
+    let w = s.scene().world;
+    assert_eq!((w.kind, w.strength), (WorldKind::Picture, 1.0));
+    let light = Around::read(s.scene().sky_picture().unwrap()).unwrap();
+    assert!((light.at(Vec3::X).x - 1.0).abs() < 0.02);
+
+    // It stays while a sky is shown, and when pictures of materials come and go.
+    run(&mut s, "world.set", json!({"kind": "sky", "turn": -90}));
+    let m = run(&mut s, "material.add", json!({}))["material"].clone();
+    run(&mut s, "material.remove", json!({ "material": m }));
+    run(&mut s, "world.set", json!({"kind": "picture"}));
+    assert_eq!(s.scene().world.turn, 270.0);
+
+    let saved = dir.join("sky.relieve");
+    run(&mut s, "file.save", json!({ "path": saved }));
+    let mut other = new();
+    run(&mut other, "file.open", json!({ "path": saved }));
+    assert_eq!(other.scene().world, s.scene().world);
+    assert!(other.scene().sky_picture().is_some());
+    // Bringing the file into another scene leaves that one's world and does not carry the picture.
+    let mut third = new();
+    run(&mut third, "file.import", json!({ "path": saved }));
+    assert!(third.scene().images.is_empty());
+
+    // What is not a picture changes nothing.
+    std::fs::write(&file, b"#?RADIANCE\n\n-Y 99999 +X 99999\n").unwrap();
+    fail(&mut s, "world.picture", json!({ "path": file }));
+    assert_eq!(s.scene().images.len(), 1);
+    run(&mut s, "world.picture", json!({"path": false}));
+    assert_eq!(s.scene().world.kind, WorldKind::Sky);
+    assert!(s.scene().images.is_empty());
+    run(&mut s, "edit.undo", json!({}));
+    assert!(s.scene().sky_picture().is_some());
+    while s.scene().world != before {
+        run(&mut s, "edit.undo", json!({}));
+    }
+    assert_eq!(s.scene().world, before);
+    std::fs::remove_dir_all(&dir).unwrap();
 }

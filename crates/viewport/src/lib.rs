@@ -8,6 +8,7 @@ mod marks;
 mod paint;
 mod pick;
 mod pictures;
+mod sky;
 
 pub use eye::{Eye, Side, View};
 pub use marks::{Capsule, Marks};

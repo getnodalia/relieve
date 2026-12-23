@@ -21,6 +21,7 @@ wgpu = { workspace = true, features = ["vulkan", "gles", "metal", "dx12"] }
 pollster = "0.4"
 image.workspace = true
 relieve-engine.workspace = true
+relieve-render.workspace = true
 
 [lints]
 workspace = true

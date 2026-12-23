@@ -93,6 +93,8 @@ pub(crate) struct Gpu {
     /// Over everything.
     pub ink_through: wgpu::RenderPipeline,
     pub grid: wgpu::RenderPipeline,
+    /// The picture around the scene, behind everything.
+    pub sky: wgpu::RenderPipeline,
     pub mask: wgpu::RenderPipeline,
     pub outline: wgpu::RenderPipeline,
 }
@@ -160,7 +162,14 @@ impl Gpu {
                 entries,
             })
         };
-        let frame = group("frame", &[uniform(0, false)]);
+        let mut soft = texture(2, true);
+        if let BindingType::Texture { view_dimension, .. } = &mut soft.ty {
+            *view_dimension = wgpu::TextureViewDimension::D2Array;
+        }
+        let frame = group(
+            "frame",
+            &[uniform(0, false), texture(1, true), soft, sampler(3)],
+        );
         let thing = group("thing", &[uniform(0, true)]);
         let mut entries = vec![uniform(0, false)];
         for i in 0..4 {
@@ -316,6 +325,11 @@ impl Gpu {
             depth: over,
             ..base("grid", "floor_", "grid")
         });
+        let sky = make(Kind {
+            groups: &[f],
+            depth: over,
+            ..base("sky", "whole", "sky")
+        });
         let mask = make(Kind {
             groups: &[f, t],
             buffer: Some(vertices),
@@ -337,6 +351,7 @@ impl Gpu {
             ink,
             ink_through,
             grid,
+            sky,
             mask,
             outline,
             frame,

@@ -9,7 +9,7 @@ left before a first release is trying its packages for macOS and Windows.
 ## Next
 
 - Pinning and relaxing parts of a texture map.
-- Materials from nodes; pictures of the sky all around as light.
+- Materials from nodes.
 - A first release and a web page.
 
 ## Later

@@ -20,13 +20,15 @@ pub enum WorldKind {
     /// From the ground through the horizon to the zenith.
     #[default]
     Sky,
+    /// A picture of a real place, all around.
+    Picture,
 }
 
 /// The light from all around.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct World {
-    /// One colour or a sky.
+    /// One colour, a sky or a picture.
     pub kind: WorldKind,
     /// Colour at the horizon, or everywhere.
     pub horizon: Vec3,
@@ -36,6 +38,10 @@ pub struct World {
     pub ground: Vec3,
     /// How strong it is.
     pub strength: f32,
+    /// The picture, which stays while another kind is shown.
+    pub picture: Option<ImageId>,
+    /// How far the picture is turned to the left around the scene, in degrees.
+    pub turn: f32,
 }
 
 impl Default for World {
@@ -46,17 +52,19 @@ impl Default for World {
             zenith: Vec3::new(0.30, 0.42, 0.60),
             ground: Vec3::new(0.32, 0.30, 0.28),
             strength: 0.6,
+            picture: None,
+            turn: 0.0,
         }
     }
 }
 
 impl World {
-    /// The light from direction `d`.
+    /// The light from direction `d`. For a picture that is not there, that of a sky.
     pub fn light(&self, d: Vec3) -> Vec3 {
         let c = match self.kind {
             WorldKind::Flat => self.horizon,
-            WorldKind::Sky if d.z >= 0.0 => self.horizon.lerp(self.zenith, d.z.sqrt().min(1.0)),
-            WorldKind::Sky => self.horizon.lerp(self.ground, (-d.z * 6.0).min(1.0)),
+            _ if d.z >= 0.0 => self.horizon.lerp(self.zenith, d.z.sqrt().min(1.0)),
+            _ => self.horizon.lerp(self.ground, (-d.z * 6.0).min(1.0)),
         };
         c * self.strength
     }
@@ -240,6 +248,14 @@ impl Scene {
         let id = m.id;
         self.materials.push(m);
         id
+    }
+
+    /// The picture that lights it, if one does.
+    pub fn sky_picture(&self) -> Option<&Image> {
+        if self.world.kind != WorldKind::Picture {
+            return None;
+        }
+        self.image(self.world.picture?)
     }
 
     /// Adds a picture and returns its number.

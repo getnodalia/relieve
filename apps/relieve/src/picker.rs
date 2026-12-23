@@ -14,6 +14,8 @@ pub enum Ask {
     Export,
     /// A picture for this slot of the material.
     Picture(&'static str),
+    /// A picture to light the scene with.
+    Sky,
     /// Where the render goes.
     Render,
 }
@@ -39,6 +41,7 @@ pub fn ask(
             .iter()
             .fold(d, |d, m| d.add_filter(m.to_uppercase(), &[*m])),
         Ask::Picture(_) => d.add_filter(tr("Pictures"), &["png", "jpg", "jpeg"]),
+        Ask::Sky => d.add_filter(tr("Pictures"), &["hdr", "exr", "png", "jpg", "jpeg"]),
         Ask::Render => d
             .add_filter("PNG", &["png"])
             .add_filter("OpenEXR", &["exr"]),

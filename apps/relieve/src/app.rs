@@ -649,6 +649,9 @@ impl App {
             Ask::Picture(slot) => {
                 self.run("material.picture", &json!({ "slot": slot, "path": text }));
             }
+            Ask::Sky => {
+                self.run("world.picture", &json!({ "path": text }));
+            }
             Ask::Render => match self.save_picture(&ended("png")) {
                 Ok(()) => self.tell(tr("Picture saved"), false),
                 Err(e) => self.fail(&e),
@@ -962,10 +965,11 @@ impl App {
         }
         let dropped = ctx.input(|i| i.raw.dropped_files.first().map(|f| f.path().to_owned()));
         if let Some(p) = dropped {
-            let scene = p
-                .extension()
-                .is_some_and(|e| e.eq_ignore_ascii_case(relieve_scene::EXTENSION));
-            if scene || self.at_home {
+            let is = |of: &str| p.extension().is_some_and(|e| e.eq_ignore_ascii_case(of));
+            if is("hdr") || is("exr") {
+                self.at_home = false;
+                self.picked(Ask::Sky, p);
+            } else if is(relieve_scene::EXTENSION) || self.at_home {
                 self.guard(After::Open(p));
             } else {
                 self.picked(Ask::Import, p);

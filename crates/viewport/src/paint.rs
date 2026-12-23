@@ -5,6 +5,7 @@ use crate::eye::View;
 use crate::gpu::{Frame, Gpu, Lamp, Skin, Thing, Vertex, COLOR, DEPTH, LAMPS, MASK, SAMPLES};
 use crate::marks::{Capsule, Marks};
 use crate::pictures::Pictures;
+use crate::sky::Sky;
 use bytemuck::Zeroable;
 use glam::{Mat4, Vec2, Vec3};
 use relieve_mesh::{Mesh, SelectMode, Selection, Topology};
@@ -133,6 +134,7 @@ pub struct Painter {
     overlay: Option<Overlay>,
     dresses: HashMap<Option<MaterialId>, Dress>,
     pictures: Pictures,
+    sky: Sky,
     samplers: HashMap<(u8, u8, bool), wgpu::Sampler>,
     target: Option<Target>,
     frame: Buffer,
@@ -358,16 +360,11 @@ impl Painter {
             usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let frame_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("frame"),
-            layout: &gpu.frame,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: frame.as_entire_binding(),
-            }],
-        });
+        let sky = Sky::new(&gpu);
+        let frame_group = sky.group(&gpu, &frame);
         Painter {
             pictures: Pictures::new(&gpu),
+            sky,
             gpu,
             solids: HashMap::new(),
             overlay: None,
@@ -382,7 +379,7 @@ impl Painter {
 
     /// Whether pictures are still on their way, so that it is worth drawing again soon.
     pub fn busy(&self) -> bool {
-        self.pictures.busy()
+        self.pictures.busy() || self.sky.busy()
     }
 
     /// Draws, and returns the texture and whether it is a new one.
@@ -401,7 +398,19 @@ impl Painter {
 
     fn draw(&mut self, ev: &mut Evaluator, order: &Order<'_>, target: &Target) {
         self.pictures.arrive(&self.gpu);
-        let frame = frame_of(order, target.size);
+        let around = order.scene.sky_picture();
+        let around = around.filter(|_| order.shading == Shading::Material);
+        if self.sky.show(&self.gpu, around) {
+            self.frame_group = self.sky.group(&self.gpu, &self.frame);
+        }
+        let mut frame = frame_of(order, target.size);
+        let around = around.is_some() && self.sky.there();
+        if around {
+            let w = &order.scene.world;
+            let (sin, cos) = w.turn.to_radians().sin_cos();
+            frame.horizon = [w.strength.max(0.0), 0.0, 0.0, 2.0];
+            frame.ground = [cos, sin, 0.0, frame.ground[3]];
+        }
         self.gpu
             .queue
             .write_buffer(&self.frame, 0, bytemuck::bytes_of(&frame));
@@ -490,6 +499,11 @@ impl Painter {
                     }
                 }
                 Shading::Material => {
+                    // Without perspective it would be a single point of it.
+                    if around && !order.view.flat {
+                        pass.set_pipeline(&gpu.sky);
+                        pass.draw(0..3, 0..1);
+                    }
                     pass.set_pipeline(&gpu.material);
                     self.draw_materials(pass, things, &items, false);
                 }
@@ -933,7 +947,7 @@ fn frame_of(order: &Order<'_>, size: [u32; 2]) -> Frame {
     for (to, l) in f.lamps.iter_mut().zip(lamps) {
         *to = l;
     }
-    let sky = if w.kind == WorldKind::Sky { 1.0 } else { 0.0 };
+    let sky = if w.kind == WorldKind::Flat { 0.0 } else { 1.0 };
     let film = order.scene.render.tone == ToneMap::Filmic;
     f.horizon = f4(w.horizon * w.strength, sky);
     f.zenith = f4(w.zenith * w.strength, order.scene.render.exposure);

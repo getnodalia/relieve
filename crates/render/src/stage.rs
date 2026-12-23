@@ -3,10 +3,11 @@
 
 use crate::bvh::{Bvh, Hit, Ray, Tri};
 use crate::lights::Lights;
+use crate::sky::Sky;
 use glam::{Mat3, Vec2, Vec3};
 use rayon::prelude::*;
 use relieve_scene::{
-    AlphaMode, Evaluator, Inside, Material, ObjectKind, Pixels, Scene, Texture, World, Wrap,
+    AlphaMode, Around, Evaluator, Inside, Material, ObjectKind, Pixels, Scene, Texture, World, Wrap,
 };
 use std::collections::HashMap;
 
@@ -31,6 +32,8 @@ pub struct Stage {
     pictures: HashMap<u32, Pixels>,
     pub(crate) lights: Lights,
     pub(crate) world: World,
+    /// The light from all around, if a picture gives it.
+    pub(crate) sky: Option<Sky>,
     pub(crate) transparent: bool,
     /// Pictures that could not be read, and why.
     pub warnings: Vec<String>,
@@ -159,6 +162,14 @@ impl Stage {
                 Err(e) => warnings.push(e),
             }
         }
+        let around = scene.sky_picture().and_then(|i| match Around::read(i) {
+            Ok(a) => Some(a),
+            Err(e) => {
+                warnings.push(e);
+                None
+            }
+        });
+        let sky = around.map(|a| Sky::new(a, &scene.world));
         let mut linear = [0.0; 256];
         for (i, l) in linear.iter_mut().enumerate() {
             let v = i as f32 / 255.0;
@@ -181,6 +192,7 @@ impl Stage {
             pictures,
             lights: Lights::default(),
             world: scene.world,
+            sky,
             transparent: scene.render.transparent,
             warnings,
             linear,
@@ -216,9 +228,21 @@ impl Stage {
             };
             stage.faces[i].light = lights.add_face(&stage.tris[i], i as u32, mean, m.double_sided);
         }
+        if let Some(s) = &stage.sky {
+            lights.add_sky(s.power(), size);
+        }
         lights.finish();
         stage.lights = lights;
         stage
+    }
+
+    /// The light from all around that comes from `d`, and how likely a light sample was to look
+    /// there.
+    pub(crate) fn beyond(&self, d: Vec3) -> (Vec3, f32) {
+        match &self.sky {
+            Some(s) => (s.light(d), s.chance(d) * self.lights.share_of_sky()),
+            None => (self.world.light(d), 0.0),
+        }
     }
 
     /// How many triangles there are.

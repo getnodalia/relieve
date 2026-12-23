@@ -6,7 +6,8 @@
 //! [`Film`]; calling it again makes the picture cleaner, so a window can show it as it comes.
 //!
 //! What it does: rough and smooth plastic, metal and glass, varnish and the sheen of cloth over
-//! them, tinted glass and smoke, pictures on surfaces, normal maps, soft shadows from every light and from glowing surfaces, depth of field, and a sky. Light that has
+//! them, tinted glass and smoke, pictures on surfaces, normal maps, soft shadows from every light and from glowing surfaces, depth of field, a sky, and
+//! pictures of real places as light. Light that has
 //! bounced is limited to [`INDIRECT_LIMIT`] per path, which trades a little of the brightest
 //! reflections of reflections for far fewer specks. [`Film::clean`] takes the noise that is left
 //! out of a finished picture.
@@ -17,6 +18,7 @@ mod film;
 mod lights;
 mod sample;
 mod shade;
+mod sky;
 mod stage;
 mod trace;
 
