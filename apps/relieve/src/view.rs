@@ -1234,6 +1234,10 @@ impl App {
             .map(|(d, i, n, side, says)| (back * d, i, n, side, says))
             .collect();
         all.sort_by(|a, b| a.0.z.total_cmp(&b.0.z));
+        if self.has_backdrop() {
+            let plate = color(look.palette.surface_raised);
+            ui.painter().circle_filled(mid, 43.0, plate);
+        }
         for (d, i, name, side, says) in all {
             let q = mid + vec2(d.x, -d.y) * 29.0;
             let r = ui
@@ -1269,6 +1273,16 @@ impl App {
         }
     }
 
+    /// Whether something other than the plain ground is behind the scene, on which words might not
+    /// be read.
+    fn has_backdrop(&self) -> bool {
+        match self.view.shade {
+            Shade::Rendered => true,
+            Shade::Material => self.session.scene().sky_picture().is_some(),
+            _ => false,
+        }
+    }
+
     /// What the gesture says, or how the view is, at the foot.
     fn view_says(&mut self, ui: &Ui, look: &Look, rect: Rect, view: &View) {
         let p = look.palette;
@@ -1293,15 +1307,17 @@ impl App {
             pill(ui, look, mid, &text, false);
         }
         let mut at = pos2(rect.left() + 14.0, rect.top() + 12.0);
+        let backdrop = self.has_backdrop();
         let mut line = |text: String| {
-            ui.painter().text(
-                at,
-                Align2::LEFT_TOP,
-                text,
-                egui::FontId::proportional(12.0),
-                ink,
-            );
-            at.y += 17.0;
+            let font = egui::FontId::proportional(12.0);
+            let g = ui.painter().layout_no_wrap(text, font, ink);
+            if backdrop {
+                let r = Rect::from_min_size(at, g.size()).expand2(vec2(8.0, 4.0));
+                let plate = color(p.surface_raised);
+                ui.painter().rect_filled(r, CornerRadius::same(8), plate);
+            }
+            ui.painter().galley(at, g, ink);
+            at.y += if backdrop { 27.0 } else { 17.0 };
         };
         let name = match (self.view_camera(), self.view.eye.side()) {
             (Some(_), _) => tr("Camera"),

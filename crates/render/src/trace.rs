@@ -227,7 +227,7 @@ fn path(stage: &Stage, mut ray: Ray, bounces: u32, s: &mut Sampler) -> Seen {
                 carry *= fade(inside.absorb, t) * inside.color;
                 turns += 1;
                 let (pick, aim) = (s.one(), s.two());
-                if let Some(a) = stage.lights.aim(at, pick, aim) {
+                if let Some(a) = stage.lights.aim(stage.sky.as_ref(), at, pick, aim) {
                     let p = phase(a.dir.dot(ray.dir), inside.ahead);
                     let to = Ray {
                         from: at,
@@ -264,7 +264,9 @@ fn path(stage: &Stage, mut ray: Ray, bounces: u32, s: &mut Sampler) -> Seen {
             if first && stage.transparent {
                 cover = 0.0;
             } else {
-                add(&mut light, deep, carry * stage.world.light(ray.dir));
+                let (l, pdf) = stage.beyond(ray.dir);
+                let share = chance.map_or(1.0, |c| balance(c, pdf));
+                add(&mut light, deep, carry * l * share);
             }
             break;
         };
@@ -307,7 +309,7 @@ fn path(stage: &Stage, mut ray: Ray, bounces: u32, s: &mut Sampler) -> Seen {
         let away = surface.flat * step(surface.at);
         let outside = surface.raised + away;
         let (pick, aim) = (s.one(), s.two());
-        if let Some(a) = stage.lights.aim(outside, pick, aim) {
+        if let Some(a) = stage.lights.aim(stage.sky.as_ref(), outside, pick, aim) {
             let (f, pdf) = shader.look(a.dir);
             if f != Vec3::ZERO {
                 let ray = Ray {

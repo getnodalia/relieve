@@ -193,7 +193,14 @@ fn save(s: &mut Session, p: Params<'_>) -> Done {
 /// Adds everything in `from` to `to`, with new numbers, and returns those of the objects.
 fn join(to: &mut Scene, from: Scene) -> Vec<ObjectId> {
     let mut ids: HashMap<u32, u32> = HashMap::new();
-    for i in from.images {
+    // The world stays as it is, so a picture that only lit the other one is left out.
+    let used: HashSet<u32> = from
+        .materials
+        .iter()
+        .flat_map(|m| m.textures())
+        .map(|t| t.image)
+        .collect();
+    for i in from.images.into_iter().filter(|i| used.contains(&i.id)) {
         let bytes = std::sync::Arc::unwrap_or_clone(i.bytes);
         ids.insert(i.id, to.add_image(&i.name, bytes));
     }

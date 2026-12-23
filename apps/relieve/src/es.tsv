@@ -371,6 +371,7 @@ Set size	Poner tamaño
 Set transform	Ajustar transformación
 Set units	Cambiar unidades
 Set world	Ajustar mundo
+Set world picture	Ajustar imagen del mundo
 Shade	Sombreado
 Shade flat	Sombreado plano
 Shade smooth	Sombreado suave
@@ -456,6 +457,7 @@ Total size	Tamaño total
 Transform	Transformar
 Triangulate	Triangular
 Tube	Tubo
+Turn	Giro
 Turn around what is selected	Girar alrededor de lo seleccionado
 Turn off	Apagar
 Turn on	Encender

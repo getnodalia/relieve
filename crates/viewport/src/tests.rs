@@ -431,3 +431,115 @@ fn the_ruler_holds_on_to_corners_edges_and_the_ground() {
         );
     }
 }
+
+#[test]
+fn a_picture_around_the_scene_looks_as_in_the_render() {
+    use relieve_scene::{Material, ToneMap, World, WorldKind};
+    let Some(gpu) = device() else {
+        eprintln!("skipped: this machine has no GPU, not even one in software");
+        return;
+    };
+    // Four colours around, bright above and dark below.
+    let img = image::Rgb32FImage::from_fn(64, 32, |x, y| {
+        let up = 1.2 - y as f32 / 32.0;
+        let c = [[0.9, 0.2, 0.1], [0.2, 0.7, 0.2], [0.1, 0.3, 0.9], [0.8; 3]];
+        image::Rgb(c[x as usize / 16].map(|v: f32| v * up * 0.7))
+    });
+    let mut file = std::io::Cursor::new(Vec::new());
+    img.write_to(&mut file, image::ImageFormat::OpenExr)
+        .unwrap();
+    let mut s = Scene::new();
+    let picture = s.add_image("around.exr", file.into_inner());
+    s.world = World {
+        kind: WorldKind::Picture,
+        strength: 1.0,
+        picture: Some(picture),
+        turn: 50.0,
+        ..World::default()
+    };
+    s.render.tone = ToneMap::Standard;
+    let looks = [(0.0, 1.0), (1.0, 0.0), (1.0, 0.45), (1.0, 0.9)];
+    for (i, (metallic, roughness)) in looks.into_iter().enumerate() {
+        let m = s.add_material(Material {
+            base_color: Vec3::splat(0.8),
+            metallic,
+            roughness,
+            ..Material::default()
+        });
+        let mut d = MeshData::new(relieve_mesh::uv_sphere(1.0, 96, 48));
+        d.slots = vec![Some(m)];
+        d.smooth_angle = 180.0;
+        let at = Transform::at(Vec3::new(i as f32 * 2.4 - 3.6, 0.0, 0.0));
+        s.add("Ball", ObjectKind::Mesh(d), at, None);
+    }
+    let (w, h) = (320, 160);
+    let eye = Eye {
+        distance: 11.0,
+        yaw: 0.2,
+        ..Eye::default()
+    };
+    let view = eye.view(Vec2::new(w as f32, h as f32));
+    let order = Order {
+        scene: &s,
+        view: &view,
+        scale: 1.0,
+        shading: Shading::Material,
+        colors: COLORS,
+        selected: &[],
+        cage: None,
+        marks: &Marks::of(&s, None, |_| 1.0),
+        grid: false,
+        plane: [Vec3::X, Vec3::Y],
+        through: false,
+    };
+    let mut ev = Evaluator::default();
+    let mut painter = Painter::new(gpu.0.clone(), gpu.1.clone());
+    painter.paint(&mut ev, &order);
+    while painter.busy() {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        painter.paint(&mut ev, &order);
+    }
+    let (t, _) = painter.paint(&mut ev, &order);
+    let live = read(&gpu.0, &gpu.1, &t.clone());
+
+    // The same from a camera at the eye.
+    let mut s = s.clone();
+    let mid = |v: &[u8], x: u32, y: u32| {
+        let mut sum = Vec3::ZERO;
+        for (i, j) in (0..64).map(|i| (i % 8, i / 8)) {
+            let p = ((y + j - 4) * w + x + i - 4) as usize * 4;
+            sum += Vec3::new(v[p].into(), v[p + 1].into(), v[p + 2].into());
+        }
+        sum / 64.0
+    };
+    s.add(
+        "Eye",
+        ObjectKind::Camera(Default::default()),
+        Transform::looking(eye.place().w_axis.truncate(), eye.target),
+        None,
+    );
+    (s.render.width, s.render.height, s.render.samples) = (w, h, 48);
+    let made = relieve_render::render(&s, &false.into(), |_, _| {}).unwrap();
+    let made = made.pixels(&s.render);
+    if let Ok(d) = std::env::var("RELIEVE_SHOTS") {
+        for (name, px) in [("live", &live), ("render", &made)] {
+            let img = image::RgbaImage::from_raw(w, h, px.clone()).unwrap();
+            img.save(format!("{d}/around-{name}.png")).unwrap();
+        }
+    }
+    // Between and over the balls, and in the middle of each.
+    let mut spots = vec![(20, 20), (160, 20), (300, 20), (20, 140), (300, 60)];
+    for o in &s.objects[..4] {
+        let p = view.project(o.transform.location).unwrap().0;
+        spots.push((p.x as u32, p.y as u32));
+    }
+    // This view does not know that the balls light each other, so those are only alike.
+    for (i, (x, y)) in spots.into_iter().enumerate() {
+        let far = if i < 5 { 4.0 } else { 20.0 };
+        let (a, b) = (mid(&live, x, y), mid(&made, x, y));
+        assert!(
+            (a - b).abs().max_element() < far,
+            "at {x}, {y}: {a} and {b}"
+        );
+    }
+}

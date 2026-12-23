@@ -5,6 +5,7 @@
 //! Space is right-handed with Z up, in metres. Cameras and lights look along their own -Z, with
 //! +Y up. Colours are linear light with the primaries of sRGB.
 
+mod around;
 mod eval;
 mod file;
 mod material;
@@ -12,6 +13,7 @@ mod object;
 mod scene;
 mod units;
 
+pub use around::{direction_around, place_around, Around};
 pub use eval::{Evaluated, Evaluator};
 pub use file::{from_bytes, load, save, to_bytes, write_atomic, FileError, EXTENSION};
 pub use material::{

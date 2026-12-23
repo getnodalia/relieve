@@ -7,7 +7,7 @@ use crate::params::{patched, Params};
 use crate::session::Mode;
 use crate::{Done, EngineError, Session};
 use glam::Vec3;
-use relieve_scene::{Evaluator, Material, MaterialId, Texture};
+use relieve_scene::{Around, Evaluator, Image, Material, MaterialId, Texture, WorldKind};
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -77,20 +77,41 @@ pub(super) const LIST: &[Command] = &[
         "",
         "",
         Needs::Nothing,
-        "kind: sky or flat; horizon: its colour; zenith: its colour; ground: its colour; \
-         strength: how strong",
+        "kind: sky, flat or picture; horizon: its colour; zenith: its colour; ground: its colour; \
+         strength: how strong; turn: degrees the picture is turned to the left",
         |s, p| {
             let mut w = patched(&s.scene().world, p.0, &[])?;
             if !(w.horizon + w.zenith + w.ground).is_finite() || !w.strength.is_finite() {
                 return Err("the world needs finite numbers".into());
             }
+            if !w.turn.is_finite() {
+                return Err("the world needs finite numbers".into());
+            }
+            if w.picture.is_some_and(|i| s.scene().image(i).is_none()) {
+                return Err("there is no such picture; “world.picture” brings one".into());
+            }
+            if w.kind == WorldKind::Picture && w.picture.is_none() {
+                return Err("the world has no picture; “world.picture” brings one".into());
+            }
+            w.turn = w.turn.rem_euclid(360.0);
             for c in [&mut w.horizon, &mut w.zenith, &mut w.ground] {
                 *c = c.clamp(Vec3::ZERO, Vec3::splat(100.0));
             }
             w.strength = w.strength.clamp(0.0, 1e5);
             s.scene_mut().world = w;
+            drop_pictures(s);
             Ok(json!(w))
         },
+    ),
+    edit(
+        "world.picture",
+        "Set world picture",
+        "",
+        "",
+        Needs::Nothing,
+        "path: a picture of all directions, twice as wide as high, as an hdr, exr, png or jpg \
+         file, or false to take it off",
+        world_picture,
     ),
     edit(
         "render.set",
@@ -279,7 +300,7 @@ fn remove(s: &mut Session, p: Params<'_>) -> Done {
     Ok(Value::Null)
 }
 
-/// Forgets pictures no material shows.
+/// Forgets pictures that neither a material nor the world shows.
 fn drop_pictures(s: &mut Session) {
     let scene = s.scene_mut();
     let used: HashSet<u32> = scene
@@ -287,8 +308,51 @@ fn drop_pictures(s: &mut Session) {
         .iter()
         .flat_map(|m| m.textures())
         .map(|t| t.image)
+        .chain(scene.world.picture)
         .collect();
     scene.images.retain(|i| used.contains(&i.id));
+}
+
+/// Brings in the picture file that `path` says; `None` if it says to take one off.
+fn bring(
+    s: &mut Session,
+    p: Params<'_>,
+    check: impl Fn(&Image) -> Result<(), String>,
+) -> Result<Option<u32>, EngineError> {
+    if p.get("path") == Some(&Value::Bool(false)) {
+        return Ok(None);
+    }
+    let path = PathBuf::from(p.need_text("path")?);
+    let fail = |e: std::io::Error| EngineError(format!("{}: {e}", path.display()));
+    if std::fs::metadata(&path).map_err(fail)?.len() > 1 << 30 {
+        return Err("the picture is larger than 1 GB".into());
+    }
+    let bytes = std::fs::read(&path).map_err(fail)?;
+    let name = path
+        .file_name()
+        .map_or_else(|| "Picture".into(), |n| n.to_string_lossy().into_owned());
+    let i = s.scene_mut().add_image(&name, bytes);
+    if let Some(i) = s.scene().image(i) {
+        check(i)?;
+    }
+    Ok(Some(i))
+}
+
+fn world_picture(s: &mut Session, p: Params<'_>) -> Done {
+    let image = bring(s, p, |i| Around::read(i).map(|_| ()))?;
+    let w = &mut s.scene_mut().world;
+    w.picture = image;
+    if image.is_some() {
+        // Its own light is right as it is; the strength was for another.
+        if w.kind != WorldKind::Picture {
+            w.strength = 1.0;
+        }
+        w.kind = WorldKind::Picture;
+    } else if w.kind == WorldKind::Picture {
+        w.kind = WorldKind::Sky;
+    }
+    drop_pictures(s);
+    Ok(json!({ "image": image }))
 }
 
 fn picture(s: &mut Session, p: Params<'_>) -> Done {
@@ -297,24 +361,7 @@ fn picture(s: &mut Session, p: Params<'_>) -> Done {
         "slot",
         &["base", "roughMetal", "normal", "emission", "occlusion"],
     )?;
-    let image = if p.get("path") == Some(&Value::Bool(false)) {
-        None
-    } else {
-        let path = PathBuf::from(p.need_text("path")?);
-        let fail = |e: std::io::Error| EngineError(format!("{}: {e}", path.display()));
-        if std::fs::metadata(&path).map_err(fail)?.len() > 1 << 30 {
-            return Err("the picture is larger than 1 GB".into());
-        }
-        let bytes = std::fs::read(&path).map_err(fail)?;
-        let name = path
-            .file_name()
-            .map_or_else(|| "Picture".into(), |n| n.to_string_lossy().into_owned());
-        let i = s.scene_mut().add_image(&name, bytes);
-        if let Some(i) = s.scene().image(i) {
-            i.decode()?;
-        }
-        Some(i)
-    };
+    let image = bring(s, p, |i| i.decode().map(|_| ()))?;
     let mut m = s.scene().material(id).cloned().unwrap_or_default();
     let at = match slot {
         "roughMetal" => &mut m.rough_metal_texture,

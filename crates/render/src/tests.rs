@@ -16,6 +16,21 @@ fn flat_world(s: &mut Scene, light: f32) {
     };
 }
 
+/// Lights the scene with a picture that is black but for what `paint` says of each pixel.
+fn picture_world(s: &mut Scene, size: [u32; 2], paint: impl Fn(u32, u32) -> f32) {
+    let img = image::Rgb32FImage::from_fn(size[0], size[1], |x, y| image::Rgb([paint(x, y); 3]));
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    img.write_to(&mut bytes, image::ImageFormat::OpenExr)
+        .unwrap();
+    let id = s.add_image("around.exr", bytes.into_inner());
+    s.world = World {
+        kind: WorldKind::Picture,
+        strength: 1.0,
+        picture: Some(id),
+        ..World::default()
+    };
+}
+
 fn put(s: &mut Scene, mesh: relieve_mesh::Mesh, at: Transform, m: Material) -> ObjectId {
     let id = s.add_material(m);
     let mut d = MeshData::new(mesh);
@@ -580,4 +595,95 @@ fn measure_cleaning() {
         save(&rough, &format!("{n}-rough.png"));
         save(&clean, &format!("{n}-clean.png"));
     }
+}
+
+#[test]
+fn an_even_picture_is_like_one_colour() {
+    for (metallic, roughness) in [(0.0, 1.0), (1.0, 0.3), (1.0, 0.0)] {
+        let mut s = Scene::new();
+        picture_world(&mut s, [16, 8], |_, _| 0.7);
+        let m = Material {
+            base_color: Vec3::ONE,
+            metallic,
+            roughness,
+            ..Material::default()
+        };
+        put(&mut s, uv_sphere(1.0, 48, 24), Transform::default(), m);
+        eye(&mut s, Vec3::new(0.0, -6.0, 0.0), 80.0);
+        let got = middle(&mut s, 32, 128).x;
+        s.world.kind = WorldKind::Flat;
+        s.world.horizon = Vec3::splat(0.7);
+        near(got, middle(&mut s, 32, 128).x, 0.01, "a white ball");
+    }
+}
+
+#[test]
+fn a_small_sun_in_a_picture_lights_the_floor() {
+    // One pixel of 512 by 256, straight ahead and 45 degrees up.
+    let light = 1e4;
+    let (w, h) = (512, 256);
+    let row = h / 4;
+    let ends = |y: u32| (y as f32 / h as f32 * PI).cos();
+    let sun = light * (ends(row) - ends(row + 1)) * 2.0 * PI / w as f32;
+    let up = (ends(row) + ends(row + 1)) * 0.5;
+    let scene = |turn: f32| {
+        let mut s = Scene::new();
+        picture_world(&mut s, [w, h], |x, y| {
+            if (x, y) == (w / 2, row) {
+                light
+            } else {
+                0.0
+            }
+        });
+        s.world.turn = turn;
+        let white = Material {
+            base_color: Vec3::ONE,
+            roughness: 1.0,
+            ior: 1.0,
+            ..Material::default()
+        };
+        put(
+            &mut s,
+            grid(2.0, 2.0, 1, 1),
+            Transform::default(),
+            white.clone(),
+        );
+        s
+    };
+    let mut s = scene(0.0);
+    eye(&mut s, Vec3::new(0.0, -3.0, 3.0), 80.0);
+    near(middle(&mut s, 32, 32).x, sun * up / PI, 0.03, "the floor");
+    // A wall between the sun and the floor makes a shadow, until the picture is turned.
+    for (turn, lit) in [(0.0, false), (180.0, true)] {
+        let mut s = scene(turn);
+        let wall = Transform {
+            location: Vec3::new(0.0, 1.0, 1.0),
+            rotation: Vec3::new(PI / 2.0, 0.0, 0.0),
+            ..Transform::default()
+        };
+        let black = Material {
+            base_color: Vec3::ZERO,
+            ior: 1.0,
+            ..Material::default()
+        };
+        put(&mut s, grid(20.0, 6.0, 1, 1), wall, black);
+        eye(&mut s, Vec3::new(0.0, -3.0, 3.0), 80.0);
+        let got = middle(&mut s, 32, 32).x;
+        assert!((got > sun * up / PI * 0.9) == lit, "turned {turn}: {got}");
+        assert!(lit || got < 0.01, "turned {turn}: {got}");
+    }
+}
+
+#[test]
+fn a_damaged_picture_leaves_the_plain_sky() {
+    let mut s = Scene::new();
+    let id = s.add_image("no.hdr", b"#?RADIANCE\nnonsense".to_vec());
+    s.world.kind = WorldKind::Picture;
+    s.world.picture = Some(id);
+    let stage = Stage::new(&s);
+    assert_eq!(stage.warnings.len(), 1);
+    eye(&mut s, Vec3::new(0.0, -3.0, 0.0), 50.0);
+    assert!(middle(&mut s, 8, 2).x > 0.1);
+    s.world.picture = Some(id + 100);
+    assert!(middle(&mut s, 8, 2).x > 0.1);
 }

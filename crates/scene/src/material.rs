@@ -262,7 +262,8 @@ pub struct Inside {
     pub ahead: f32,
 }
 
-/// A picture, kept as the bytes of the PNG or JPEG file it came from.
+/// A picture, kept as the bytes of the file it came from: PNG or JPEG, and HDR or EXR too for one
+/// of everything around.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Image {
     /// Its own number.
