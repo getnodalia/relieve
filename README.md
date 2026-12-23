@@ -44,6 +44,7 @@ no account and no cloud. It is at an early stage: see [what is missing](#not-yet
   edited by hand, lights, cameras and a sky, which can be an HDR or EXR picture of a real place.
 - **Nodes.** Materials that make their own patterns out of nineteen kinds of nodes, with a picture
   of what each one gives, and twelve ready to use: wood, marble, bricks, rust, leather and more.
+  Files for other programs get pictures of what the nodes make.
 - **Real sizes.** Scenes in millimetres, centimetres, metres, inches or feet, a ruler in the view,
   and the area, volume, lengths and angles of what is selected.
 - **Views.** A GPU view (solid, material preview) and a path tracer on the CPU for the rendered view

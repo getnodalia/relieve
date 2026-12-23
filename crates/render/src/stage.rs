@@ -8,9 +8,31 @@ use crate::sky::Sky;
 use glam::{Mat3, Vec2, Vec3};
 use rayon::prelude::*;
 use relieve_scene::{
-    AlphaMode, Around, Evaluator, Inside, Material, ObjectKind, Pixels, Scene, Texture, World, Wrap,
+    AlphaMode, Around, Evaluator, Inside, Material, ObjectId, ObjectKind, Pixels, Scene, Texture,
+    World, Wrap,
 };
 use std::collections::HashMap;
+
+/// Points spread over a triangle: the middles of the sixteen alike that it is made of.
+const AROUND: [(f32, f32); 16] = {
+    let mut out = [(0.0, 0.0); 16];
+    let (mut row, mut n) = (0, 0);
+    while row < 4 {
+        let mut i = 0;
+        while i < 4 - row {
+            let (u, v) = (i as f32, row as f32);
+            out[n] = ((u + 1.0 / 3.0) / 4.0, (v + 1.0 / 3.0) / 4.0);
+            n += 1;
+            if i + row < 3 {
+                out[n] = ((u + 2.0 / 3.0) / 4.0, (v + 2.0 / 3.0) / 4.0);
+                n += 1;
+            }
+            i += 1;
+        }
+        row += 1;
+    }
+    out
+};
 
 /// What a triangle needs once it is hit.
 pub(crate) struct Face {
@@ -84,6 +106,11 @@ impl Surface {
 impl Stage {
     /// Makes a scene ready.
     pub fn new(scene: &Scene) -> Stage {
+        Stage::gathered(scene, |_, _| {})
+    }
+
+    /// The same, telling the object and the corners in its mesh of each triangle in turn.
+    pub(crate) fn gathered(scene: &Scene, mut each: impl FnMut(ObjectId, [usize; 3])) -> Stage {
         let places = scene.matrices();
         let mut ev = Evaluator::default();
         let mut materials = vec![Material::default()];
@@ -156,6 +183,7 @@ impl Stage {
                             flat
                         }
                     });
+                    each(o.id, c);
                     tris.push(tri);
                     faces.push(Face {
                         smooth: normals.iter().any(|n| n.dot(flat) < 0.99999),
@@ -233,41 +261,30 @@ impl Stage {
         }
         for i in 0..stage.faces.len() {
             let m = &stage.materials[stage.faces[i].material as usize];
-            if stage.nodes[stage.faces[i].material as usize]
+            let noded = stage.nodes[stage.faces[i].material as usize]
                 .as_ref()
-                .is_some_and(|n| n.glow.is_some())
-            {
+                .is_some_and(|n| n.glow.is_some());
+            let even = m.emission * m.emission_strength;
+            if !noded && even == Vec3::ZERO {
+                continue;
+            }
+            // Enough of them that what glows between two others is seldom missed, for a light that
+            // is thought dimmer than it is makes specks.
+            let mean = if noded || m.emission_texture.is_some() {
                 let ahead = stage.tris[i].ab.cross(stage.tris[i].ac);
                 let ahead = -ahead.normalize_or(Vec3::Z);
-                let points = [(0.33, 0.33), (0.15, 0.15), (0.7, 0.15), (0.15, 0.7)];
-                let sum: Vec3 = points
+                let sum: Vec3 = AROUND
                     .iter()
                     .map(|(u, v)| stage.glow(i as u32, *u, *v, ahead))
                     .sum();
-                let (m, t) = (m.double_sided, &stage.tris[i]);
-                if sum != Vec3::ZERO {
-                    stage.faces[i].light = lights.add_face(t, i as u32, sum * 0.25, m);
-                }
-                continue;
-            }
-            let e = m.emission * m.emission_strength;
-            if e == Vec3::ZERO {
-                continue;
-            }
-            // The mean of a few points is enough to share the light samples out.
-            let mean = match m.emission_texture {
-                None => e,
-                Some(t) => {
-                    let uv = stage.faces[i].uvs;
-                    let mid = (uv[0] + uv[1] + uv[2]) / 3.0;
-                    let sum: Vec3 = uv
-                        .iter()
-                        .map(|u| stage.color(&t, u.lerp(mid, 0.4)).truncate())
-                        .sum();
-                    e * (sum + stage.color(&t, mid).truncate()) * 0.25
-                }
+                sum / AROUND.len() as f32
+            } else {
+                even
             };
-            stage.faces[i].light = lights.add_face(&stage.tris[i], i as u32, mean, m.double_sided);
+            if mean != Vec3::ZERO {
+                let both = m.double_sided;
+                stage.faces[i].light = lights.add_face(&stage.tris[i], i as u32, mean, both);
+            }
         }
         if let Some(s) = &stage.sky {
             lights.add_sky(s.power(), size);

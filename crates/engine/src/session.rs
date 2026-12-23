@@ -9,6 +9,7 @@ use relieve_scene::{MeshData, Object, ObjectId, ObjectKind, Scene};
 use serde_json::{json, Value};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
 /// How far back the history goes.
@@ -46,6 +47,40 @@ pub struct Last {
     pub result: Value,
 }
 
+/// Turning the nodes of what is selected into pictures, which takes a while, away from the session.
+#[derive(Debug)]
+pub struct Baking {
+    scene: Scene,
+    chosen: Vec<ObjectId>,
+    size: u32,
+    revision: u64,
+}
+
+/// What came of a [`Baking`], for [`Session::take_baked`].
+#[derive(Debug)]
+pub struct Baked {
+    pub(crate) scene: Scene,
+    pub(crate) warnings: Vec<String>,
+    revision: u64,
+}
+
+impl Baking {
+    /// Does it.
+    pub fn run(self) -> Result<Baked, EngineError> {
+        let go_on = AtomicBool::new(false);
+        let (scene, warnings) =
+            relieve_render::bake(&self.scene, &self.chosen, self.size, &go_on, |_, _| {})?;
+        if scene == self.scene {
+            return Err("nothing selected has a material with nodes".into());
+        }
+        Ok(Baked {
+            scene,
+            warnings,
+            revision: self.revision,
+        })
+    }
+}
+
 /// A document and its history.
 #[derive(Debug, Default)]
 pub struct Session {
@@ -60,6 +95,8 @@ pub struct Session {
     base: Option<State>,
     last: Option<Last>,
     topology: Option<(Arc<Mesh>, Arc<Topology>)>,
+    /// What “object.bake” is to use instead of doing it again.
+    pub(crate) baked: Option<Baked>,
     /// What the last command left out or could not do in full.
     pub warnings: Vec<String>,
     /// Puts the names that commands give into the language of whoever uses them.
@@ -270,6 +307,28 @@ impl Session {
                 )))
             }
         }
+    }
+
+    /// What “object.bake” would do now, to be done on another thread.
+    pub fn baking(&self, size: u32) -> Baking {
+        Baking {
+            scene: self.now.scene.clone(),
+            chosen: self.now.selected.clone(),
+            size,
+            revision: self.now.revision,
+        }
+    }
+
+    /// Runs “object.bake” with what was made elsewhere, if the document is still the same.
+    pub fn take_baked(&mut self, baked: Baked) -> Done {
+        self.cancel();
+        if baked.revision != self.now.revision {
+            return Err("the scene changed while the pictures were made; do it again".into());
+        }
+        self.baked = Some(baked);
+        let done = self.execute("object.bake", &Value::Null);
+        self.baked = None;
+        done
     }
 
     /// Runs a command as part of a gesture: each call starts over from where the gesture began.

@@ -11,7 +11,10 @@
 //! bounced is limited to [`INDIRECT_LIMIT`] per path, which trades a little of the brightest
 //! reflections of reflections for far fewer specks. [`Film::clean`] takes the noise that is left
 //! out of a finished picture.
+//!
+//! [`bake`] turns what the nodes of materials make into pictures, for files that have no nodes.
 
+mod bake;
 mod bvh;
 mod clean;
 mod film;
@@ -23,6 +26,7 @@ mod sky;
 mod stage;
 mod trace;
 
+pub use bake::{bake, MAX_BAKED, MIN_BAKED};
 pub use film::{encode_exr, encode_png, encode_rgba, tone, Film};
 pub use stage::Stage;
 pub use trace::{trace, View, INDIRECT_LIMIT};
@@ -66,3 +70,6 @@ pub fn render(
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod bake_tests;

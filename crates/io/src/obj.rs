@@ -335,6 +335,16 @@ fn read_materials(
     }
 }
 
+/// The mean of the green and the blue of a picture.
+fn mean_of(scene: &Scene, t: &Texture) -> Option<(f32, f32)> {
+    let p = scene.image(t.image)?.decode().ok()?;
+    let n = (p.rgba.len() / 4).max(1) as f64 * 255.0;
+    let (g, b) = (p.rgba.chunks_exact(4)).fold((0u64, 0u64), |(g, b), c| {
+        (g + u64::from(c[1]), b + u64::from(c[2]))
+    });
+    Some(((g as f64 / n) as f32, (b as f64 / n) as f32))
+}
+
 pub(crate) fn write(
     scene: &Scene,
     name: &str,
@@ -438,7 +448,12 @@ pub(crate) fn write(
         if e != Vec3::ZERO {
             let _ = writeln!(l, "Ke {} {} {}", e.x, e.y, e.z);
         }
-        let shine = (2.0 / m.roughness.max(0.05).powi(4) - 2.0).max(0.0);
+        // The file has no place for a picture of these two, so they get what it is on the whole.
+        let (rough, metal) = match m.rough_metal_texture.and_then(|t| mean_of(scene, &t)) {
+            Some((r, b)) => (m.roughness * r, m.metallic * b),
+            None => (m.roughness, m.metallic),
+        };
+        let shine = (2.0 / rough.max(0.05).powi(4) - 2.0).max(0.0);
         let alpha = if m.alpha_mode == AlphaMode::Opaque {
             1.0
         } else {
@@ -447,7 +462,7 @@ pub(crate) fn write(
         let _ = writeln!(
             l,
             "Ns {shine}\nNi {}\nd {alpha}\nPr {}\nPm {}\nillum 2",
-            m.ior, m.roughness, m.metallic
+            m.ior, rough, metal
         );
         for (key, t) in [
             ("map_Kd", &m.base_texture),

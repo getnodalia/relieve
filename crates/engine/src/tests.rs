@@ -898,11 +898,62 @@ fn a_file_without_nodes_says_which_materials_lost_theirs() {
     );
     let mut lost = |ending: &str| {
         let path = dir.join(format!("a.{ending}"));
-        let r = run(&mut s, "file.export", json!({ "path": path }));
+        let r = run(
+            &mut s,
+            "file.export",
+            json!({ "path": path, "pictures": 0 }),
+        );
         r["warnings"].as_array().unwrap().len()
     };
     assert_eq!((lost("glb"), lost("obj"), lost("stl")), (1, 1, 0));
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn files_without_nodes_get_pictures_of_them() {
+    let dir = std::env::temp_dir().join(format!("relieve-baked-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut s = new();
+    run(&mut s, "object.add", json!({}));
+    for r in READY {
+        run(&mut s, "material.ready", json!({"kind": r.id}));
+        for ending in ["glb", "gltf", "obj"] {
+            let path = dir.join(format!("a.{ending}"));
+            let p = json!({ "path": path, "pictures": 64 });
+            run(&mut s, "file.export", p);
+            let back = relieve_io::import(&path, &Default::default()).unwrap();
+            assert!(back.warnings.is_empty(), "{}: {:?}", r.id, back.warnings);
+            let m = &back.scene.materials[0];
+            assert_eq!(m.name.replace('_', " "), r.label);
+            // The colour of lacquer is the same all over, and the rest has no place in an obj.
+            let plain = ending == "obj" && r.id == "lacquer";
+            assert!(plain || m.textures().count() > 0, "{} {ending}", r.id);
+        }
+        assert!(!s.material().unwrap().nodes.is_plain());
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn nodes_become_pictures_and_come_back() {
+    let mut s = new();
+    run(&mut s, "object.add", json!({}));
+    assert!(s.execute("object.bake", &json!({})).is_err());
+    run(&mut s, "material.ready", json!({"kind": "wood"}));
+    assert!(s.execute("object.bake", &json!({"size": 3})).is_err());
+    let r = run(&mut s, "object.bake", json!({"size": 64}));
+    assert!(r["pictures"].as_u64().unwrap() > 0);
+    assert!(s.material().unwrap().nodes.is_plain());
+    run(&mut s, "edit.undo", json!({}));
+    assert!(!s.material().unwrap().nodes.is_plain());
+    // Done elsewhere it is one step too, unless something changed meanwhile.
+    let (job, late) = (s.baking(32), s.baking(32));
+    s.take_baked(job.run().unwrap()).unwrap();
+    assert!(s.material().unwrap().nodes.is_plain());
+    run(&mut s, "edit.undo", json!({}));
+    assert!(!s.material().unwrap().nodes.is_plain());
+    run(&mut s, "object.set", json!({"name": "Other"}));
+    assert!(s.take_baked(late.run().unwrap()).is_err());
 }
 
 #[test]

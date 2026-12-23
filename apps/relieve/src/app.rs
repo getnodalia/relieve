@@ -26,7 +26,8 @@ use egui::{
 use nodalia_theme::creator::{self as cr, layout::GAP, Look};
 use nodalia_theme::engineering::preferences;
 use nodalia_theme::for_egui::color;
-use relieve_engine::{Mode, Session};
+use relieve_engine::{write_out, Baked, Mode, Session};
+use relieve_io::ExportOptions;
 use relieve_mesh::SelectMode;
 use relieve_scene::{ObjectId, ObjectKind};
 use relieve_viewport::Side;
@@ -81,6 +82,13 @@ struct Toast {
 
 type Opened = Result<Session, String>;
 
+/// What came of work on another thread.
+enum Worked {
+    /// What the file could not keep.
+    Exported(Result<Vec<String>, String>),
+    Baked(Result<Baked, String>),
+}
+
 pub struct App {
     ctx: egui::Context,
     pub session: Session,
@@ -123,6 +131,8 @@ pub struct App {
     level: f32,
     asking: Option<(Ask, Receiver<Option<PathBuf>>)>,
     loading: Option<(PathBuf, Receiver<Opened>)>,
+    /// Work on another thread, and what to say meanwhile.
+    working: Option<(String, Receiver<Worked>)>,
     /// A value that is being dragged, to keep once it is let go.
     pending: Option<(&'static str, Value)>,
     toasts: Vec<Toast>,
@@ -207,6 +217,7 @@ impl App {
             work: 0,
             asking: None,
             loading: None,
+            working: None,
             pending: None,
             toasts: Vec::new(),
             leaving: false,
@@ -370,6 +381,11 @@ impl App {
             "file.save" | "ui.saveAs" => self.ask(&ctx, Ask::Save),
             "file.import" => self.ask(&ctx, Ask::Import),
             "file.export" => self.ask(&ctx, Ask::Export),
+            "object.bake" => {
+                let job = self.session.baking(1024);
+                let work = move || Worked::Baked(job.run().map_err(|e| e.0));
+                self.work(tr("Making pictures…"), work);
+            }
             "render.image" => self.render_picture(&ctx),
             "ui.home" => self.at_home = true,
             "ui.preferences" => self.dialog = Some(Dialog::Preferences),
@@ -606,6 +622,15 @@ impl App {
                 }
             }
         }
+        if let Some((_, rx)) = &self.working {
+            match rx.try_recv() {
+                Err(TryRecvError::Empty) => {}
+                got => {
+                    self.working = None;
+                    self.worked(got.ok());
+                }
+            }
+        }
         if let Some((path, rx)) = &self.loading {
             let got = match rx.try_recv() {
                 Err(TryRecvError::Empty) => return,
@@ -631,6 +656,42 @@ impl App {
         }
     }
 
+    /// Does something that takes a while on another thread, one thing at a time.
+    fn work(&mut self, says: String, how: impl FnOnce() -> Worked + Send + 'static) {
+        if self.working.is_some() {
+            return self.tell(tr("Something else is still being done"), true);
+        }
+        self.settle();
+        let (tell, answer) = channel();
+        let ctx = self.ctx.clone();
+        // If it breaks or gets no thread the sender is dropped, and that is told as a failure.
+        let run = move || {
+            let _ = tell.send(how());
+            ctx.request_repaint();
+        };
+        let _ = std::thread::Builder::new().name("work".into()).spawn(run);
+        self.working = Some((says, answer));
+    }
+
+    fn worked(&mut self, what: Option<Worked>) {
+        let (warnings, good) = match what {
+            Some(Worked::Exported(Ok(w))) => (w, tr("Exported")),
+            Some(Worked::Baked(Ok(b))) => match self.session.take_baked(b) {
+                Ok(_) => (
+                    std::mem::take(&mut self.session.warnings),
+                    tr("The nodes are pictures now"),
+                ),
+                Err(e) => return self.fail(&e.0),
+            },
+            Some(Worked::Exported(Err(e)) | Worked::Baked(Err(e))) => return self.fail(&e),
+            None => return self.fail("this could not be done; the scene is as it was"),
+        };
+        self.tell(good, false);
+        for t in warnings.iter().take(2) {
+            self.fail(t);
+        }
+    }
+
     fn picked(&mut self, what: Ask, path: PathBuf) {
         let text = path.to_string_lossy().into_owned();
         // Some dialogs do not add the ending.
@@ -653,15 +714,17 @@ impl App {
                 self.opened = true;
             }
             Ask::Export => {
-                let p = ended("glb").to_string_lossy().into_owned();
-                let before = self.toasts.len();
-                self.run(
-                    "file.export",
-                    &json!({ "path": p, "scale": self.file_scale(Path::new(&p)) }),
-                );
-                if self.toasts.len() == before {
-                    self.tell(tr("Exported"), false);
-                }
+                let p = ended("glb");
+                let options = ExportOptions {
+                    scale: self.file_scale(&p) as f32,
+                    ..ExportOptions::default()
+                };
+                let scene = self.session.scene().clone();
+                let work = move || {
+                    let done = write_out(&scene, &p, &options, 1024);
+                    Worked::Exported(done.map(|d| d.1).map_err(|e| e.0))
+                };
+                self.work(tr("Exporting…"), work);
             }
             Ask::Picture(slot) => {
                 self.run("material.picture", &json!({ "slot": slot, "path": text }));
@@ -1404,6 +1467,9 @@ impl App {
         if let Some((path, _)) = &self.loading {
             let name = path.file_name().unwrap_or_default().to_string_lossy();
             all.push((trf("Opening {}…", &[&name]), false));
+        }
+        if let Some((says, _)) = &self.working {
+            all.push((says.clone(), false));
         }
         if all.is_empty() {
             return;

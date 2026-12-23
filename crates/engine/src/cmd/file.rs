@@ -5,11 +5,15 @@ use super::{edit, Command, Needs};
 use crate::params::Params;
 use crate::{Done, EngineError, Session};
 use relieve_io::{ExportOptions, Format, ImportOptions};
+use relieve_render::{MAX_BAKED, MIN_BAKED};
 use relieve_scene::{MaterialId, Object, ObjectId, ObjectKind, Scene, EXTENSION};
 use serde_json::json;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
+
+/// How wide the pictures of nodes are, unless told.
+const PICTURES: u32 = 1024;
 
 pub(super) const LIST: &[Command] = &[
     edit(
@@ -65,7 +69,8 @@ pub(super) const LIST: &[Command] = &[
         Needs::Nothing,
         "path: a glb, gltf, obj, stl or ply file; selected: only what is selected (false); \
          yUp: whether Y is up in it (what is usual); text: STL and PLY as text (false); \
-         scale: metres per unit in obj, stl and ply (1)",
+         scale: metres per unit in obj, stl and ply (1); pictures: how many pixels wide the \
+         pictures are that glb, gltf and obj get of what nodes make, 0 for none (1024)",
         export,
     )
     .quiet(),
@@ -285,26 +290,53 @@ fn export(s: &mut Session, p: Params<'_>) -> Done {
         scale: p.size("scale", 1.0)?,
         only,
     };
-    let files = relieve_io::export(s.scene(), &path, &options)?;
-    s.warnings = flattened(s.scene(), &path, &options.only);
+    let pictures = pictures(p, "pictures", 0)?;
+    let (files, warnings) = write_out(s.scene(), &path, &options, pictures)?;
+    s.warnings = warnings;
     Ok(json!({ "files": files, "warnings": s.warnings }))
 }
 
-/// Says which materials lost their nodes in a file that has materials but no nodes.
-fn flattened(scene: &Scene, path: &Path, only: &[ObjectId]) -> Vec<String> {
-    let ending = path.extension().unwrap_or_default().to_ascii_lowercase();
-    if !["glb", "gltf", "obj"].iter().any(|e| ending == *e) {
-        return Vec::new();
+/// How wide baked pictures are to be.
+pub(super) fn pictures(p: Params<'_>, name: &str, least: u32) -> Result<u32, EngineError> {
+    let n = p.count(name, PICTURES, least, MAX_BAKED)?;
+    if n != 0 && n < MIN_BAKED {
+        return Err(EngineError(format!(
+            "“{name}” must be from {MIN_BAKED} to {MAX_BAKED}"
+        )));
     }
-    let sent = |o: &&Object| only.is_empty() || only.contains(&o.id);
-    let used: BTreeSet<MaterialId> = (scene.objects.iter().filter(sent))
-        .filter_map(Object::mesh)
+    Ok(n)
+}
+
+/// Writes a scene to a file of another program, and gives back the files and what they could not
+/// keep. Files that have materials but no nodes get pictures of what the nodes make, `pictures`
+/// pixels wide; with 0 they go without.
+pub fn write_out(
+    scene: &Scene,
+    path: &Path,
+    options: &ExportOptions,
+    pictures: u32,
+) -> Result<(Vec<PathBuf>, Vec<String>), EngineError> {
+    if !matches!(Format::of(path)?, Format::Glb | Format::Gltf | Format::Obj) {
+        return Ok((relieve_io::export(scene, path, options)?, Vec::new()));
+    }
+    let sent = |o: &&Object| match options.only.is_empty() {
+        true => scene.is_shown(o.id),
+        false => options.only.contains(&o.id),
+    };
+    let sent: Vec<ObjectId> = (scene.objects.iter().filter(sent)).map(|o| o.id).collect();
+    if pictures > 0 {
+        let go_on = AtomicBool::new(false);
+        let (flat, warnings) = relieve_render::bake(scene, &sent, pictures, &go_on, |_, _| {})?;
+        return Ok((relieve_io::export(&flat, path, options)?, warnings));
+    }
+    let used: BTreeSet<MaterialId> = (sent.iter().filter_map(|o| scene.object(*o)?.mesh()))
         .flat_map(|d| d.slots.iter().flatten().copied())
         .collect();
-    let lost = used.iter().filter_map(|id| scene.material(*id));
-    lost.filter(|m| !m.nodes.surface.is_empty())
+    let lost = (used.iter().filter_map(|id| scene.material(*id)))
+        .filter(|m| !m.nodes.surface.is_empty())
         .map(|m| format!("“{}” was written without what its nodes make", m.name))
-        .collect()
+        .collect();
+    Ok((relieve_io::export(scene, path, options)?, lost))
 }
 
 fn render(s: &mut Session, p: Params<'_>) -> Done {

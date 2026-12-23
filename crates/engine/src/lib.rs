@@ -10,12 +10,12 @@ mod ready;
 mod sample;
 mod session;
 
-pub use cmd::{command, commands, Command, Needs};
+pub use cmd::{command, commands, write_out, Command, Needs};
 pub use measure::{between, Amount, Reading};
 pub use params::Params;
 pub use ready::{ready, Ready, READY};
 pub use sample::{sample, starting, SAMPLES};
-pub use session::{Last, Mode, Session};
+pub use session::{Baked, Baking, Last, Mode, Session};
 
 /// Why a command did not run. The document is as it was.
 #[derive(Clone, Debug, PartialEq, Eq)]

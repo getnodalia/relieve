@@ -11,6 +11,8 @@ mod parts;
 mod select;
 mod transform;
 
+pub use file::write_out;
+
 use crate::params::Params;
 use crate::{Done, Session};
 

@@ -150,6 +150,7 @@ Even	Equilibrada
 Even detail	Mismo detalle
 Even out	Igualar tamaños
 Exported	Exportado
+Exporting…	Exportando…
 Export…	Exportar…
 Exposure	Exposición
 Extrude faces	Extruir caras
@@ -263,6 +264,7 @@ Long	Largo
 Look for updates	Buscar actualizaciones
 Loop cut	Corte en bucle
 Make patterns with nodes	Crear patrones con nodos
+Making pictures…	Creando imágenes…
 Marble	Mármol
 Margin	Margen
 Mark seam	Marcar costura
@@ -486,6 +488,7 @@ Soft	Suave
 Soft edge	Borde suave
 Softness	Suavidad
 Solid	Sólido
+Something else is still being done	Todavía se está haciendo otra cosa
 Source code	Código fuente
 Sphere	Esfera
 Split	Separar
@@ -521,6 +524,7 @@ The 3D view needs a graphics card with Vulkan, Metal, DirectX 12 or OpenGL	La vi
 The desktop's	Los del escritorio
 The lens of the view	El objetivo de la vista
 The mesh has no texture map yet, so pictures do not show.	La malla aún no tiene mapa de textura, así que las imágenes no se ven.
+The nodes are pictures now	Los nodos ya son imágenes
 The render broke inside	El render se rompió por dentro
 The same goes for a drag with Alt. With Shift it does the other one.	Lo mismo hace arrastrar con Alt. Con Mayús hace lo otro.
 The scene has no camera	La escena no tiene cámara
@@ -551,6 +555,7 @@ Triangulate	Triangular
 Tube	Tubo
 Turn	Giro
 Turn around what is selected	Girar alrededor de lo seleccionado
+Turn nodes into pictures	Convertir nodos en imágenes
 Turn off	Apagar
 Turn on	Encender
 Turn the view	Girar la vista
@@ -635,6 +640,7 @@ it is neither PNG nor JPEG	no es ni PNG ni JPEG
 leave edit mode first	sal antes del modo de edición
 leave edit mode to apply modifiers	sal del modo de edición para aplicar modificadores
 nothing is selected	no hay nada seleccionado
+nothing selected has a material with nodes	nada de lo seleccionado tiene un material con nodos
 nothing selected is in that piece of the map	nada de lo seleccionado está en esa pieza del mapa
 nothing would be left	no quedaría nada
 one of its modifiers does not work; take it off first	uno de sus modificadores no funciona; quítalo antes
@@ -681,11 +687,13 @@ the picture is larger than 1 GB	la imagen ocupa más de 1 GB
 the picture is not ready	la imagen no está lista
 the picture must be a .png or .exr file	la imagen debe ser un archivo .png o .exr
 the picture “{}” was left out: {}	se dejó fuera la imagen «{}»: {}
+the scene changed while the pictures were made; do it again	la escena cambió mientras se creaban las imágenes; hazlo otra vez
 the scene has no camera; add one to render it	la escena no tiene cámara; añade una para renderizarla
 the scene is full	la escena está llena
 the scene would have too many objects	la escena tendría demasiados objetos
 the scene's camera is gone; choose another	la cámara de la escena ya no está; elige otra
 the two objects need each other	los dos objetos dependen el uno del otro
+the varnish or fuzz of “{}” is the same all over in its pictures	el barniz o la pelusa de «{}» es igual por todas partes en sus imágenes
 the width must be greater than zero	el ancho debe ser mayor que cero
 the “{}” part was left out	se dejó fuera la parte «{}»
 there are unsaved changes; save them, or give “discard”: true	hay cambios sin guardar
@@ -697,6 +705,7 @@ there is nothing left	no queda nada
 there is nothing to adjust	no hay nada que ajustar
 there is nothing to redo	no hay nada que rehacer
 there is nothing to undo	no hay nada que deshacer
+this could not be done; the scene is as it was	no se pudo hacer; la escena está como estaba
 this is not a Relieve file	esto no es un archivo de Relieve
 this only works on meshes; select one	esto solo funciona con mallas; selecciona una
 what is flat cannot be made thicker, nor the other way	lo que es plano no puede ganar grosor, ni al revés
@@ -717,6 +726,7 @@ without {}	sin {}
 {}, segments: {}	{}, segmentos: {}
 {}, {} modified	{}, {} modificada
 “{}” cannot be read: {}	«{}» no se puede leer: {}
+“{}” changes with where it is seen from; its pictures show it from in front	«{}» cambia según desde dónde se mira; sus imágenes lo muestran de frente
 “{}” has changes that are not saved. They will be lost if you go on.	«{}» tiene cambios sin guardar. Se perderán si sigues.
 “{}” has nothing to work on	«{}» no tiene nada que hacer
 “{}” is not a PNG or JPEG picture	«{}» no es una imagen PNG o JPEG

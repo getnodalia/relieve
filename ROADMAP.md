@@ -9,7 +9,7 @@ out again as a picture or a model. The engines, the window and the command line 
 ## Next
 
 - Pinning and relaxing parts of a texture map.
-- Turning what nodes make into pictures, so that glTF files keep it.
+- Baking shade and light, and the detail of a fine mesh onto a coarse one.
 - A web page.
 
 ## Later

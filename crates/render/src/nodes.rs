@@ -7,6 +7,9 @@ use glam::{Mat3, Mat4, Vec2, Vec3};
 use relieve_scene::nodes::{Out, Program, Spot};
 use relieve_scene::{Material, Texture};
 
+/// How wide a pixel is, about, for each metre it is away.
+pub(crate) const NEAR: f32 = 5e-4;
+
 /// The nodes of a material, apart by when they are needed.
 pub(crate) struct Nodes {
     pub main: Program,
@@ -133,7 +136,7 @@ impl Stage {
             _ => return normal,
         };
         // About as far as the next pixel is.
-        let far = (h.t * 5e-4).clamp(1e-6, 1e3);
+        let far = (h.t * NEAR).clamp(1e-6, 1e3);
         let right = normal.any_orthonormal_vector();
         let up = normal.cross(right);
         let (aa, ac, cc) = (t.ab.dot(t.ab), t.ab.dot(t.ac), t.ac.dot(t.ac));

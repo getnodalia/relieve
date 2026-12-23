@@ -834,3 +834,24 @@ fn a_node_that_glows_is_a_lamp() {
     assert!(plain > 0.05);
     near(noded, plain, 0.05, "a lamp of nodes");
 }
+
+#[test]
+fn a_lone_speck_leaves_no_square() {
+    let (w, h, n) = (40u32, 40u32, 16u32);
+    let mut film = Film::to_clean(w, h);
+    film.passes = n;
+    let speck = (20 * w + 20) as usize;
+    for i in 0..(w * h) as usize {
+        for k in 0..n {
+            let light = Vec3::splat(if i == speck && k == 4 { 200.0 } else { 0.2 });
+            film.guides[i].add(light, Vec3::splat(0.5), Vec3::Z, k % 2 == 1);
+            for c in 0..3 {
+                film.sum[i][c] += light[c];
+            }
+        }
+    }
+    let clean = film.clean(&AtomicBool::new(false)).unwrap().light();
+    for (i, p) in clean.iter().enumerate() {
+        assert!((p[0] - 0.2).abs() < 0.02, "{i}: {}", p[0]);
+    }
+}
