@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/mesh", "crates/scene", "crates/io", "crates/render", "crates/engine", "crates/viewport", "apps/relieve-cli", "apps/relieve", "xtask"]
 
 [workspace.package]
-version = "0.1.0-dev"
+version = "0.1.0"
 edition = "2021"
 rust-version = "1.92"
 license = "MIT OR Apache-2.0"
