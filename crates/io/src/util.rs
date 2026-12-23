@@ -161,7 +161,7 @@ pub(crate) fn placed<'a>(
         y_to_z().inverse()
     } else {
         Mat4::IDENTITY
-    };
+    } * Mat4::from_scale(Vec3::splat(1.0 / options.scale()));
     let mut ev = Evaluator::default();
     chosen(scene, options)
         .filter_map(|o| {

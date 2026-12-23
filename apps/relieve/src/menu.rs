@@ -29,6 +29,7 @@ pub const OWN: &[(&str, &str, &str, &str)] = &[
     ("view.toCamera", "Put the camera here", "View", "Ctrl+Alt+0"),
     ("ui.preferences", "Preferences", "", "Ctrl+Comma"),
     ("ui.shortcuts", "Keyboard shortcuts", "", "F1"),
+    ("ui.updates", "Check for updates…", "", ""),
     ("ui.about", "About Relieve", "", ""),
 ];
 

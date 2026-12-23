@@ -47,8 +47,10 @@ cargo xtask ci     # fmt, clippy -D warnings, tests, layers, assets
 
 ## Release
 
-Nothing is released yet and there are no release workflows (`NODALIA_MIGRATION.md`). Versions are
-SemVer in `[workspace.package]`; `main` carries a `-dev` version.
+A pull request that sets `[workspace.package] version` to a release version and adds
+`docs/release-notes/vX.Y.Z.md` (format in that folder's README) releases it when it merges:
+`release-auto.yml` tags it, `release-{linux,macos,windows}.yml` package it with `packaging/`, and it
+is published. Nobody pushes a tag. Versions are SemVer; `main` carries a `-dev` one in between.
 
 ## Scene conventions
 

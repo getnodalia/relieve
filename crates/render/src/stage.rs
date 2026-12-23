@@ -6,7 +6,7 @@ use crate::lights::Lights;
 use glam::{Mat3, Vec2, Vec3};
 use rayon::prelude::*;
 use relieve_scene::{
-    AlphaMode, Evaluator, Material, ObjectKind, Pixels, Scene, Texture, World, Wrap,
+    AlphaMode, Evaluator, Inside, Material, ObjectKind, Pixels, Scene, Texture, World, Wrap,
 };
 use std::collections::HashMap;
 
@@ -26,6 +26,8 @@ pub struct Stage {
     pub(crate) faces: Vec<Face>,
     pub(crate) bvh: Bvh,
     pub(crate) materials: Vec<Material>,
+    /// The inside of each material that has one that matters.
+    pub(crate) insides: Vec<Option<Inside>>,
     pictures: HashMap<u32, Pixels>,
     pub(crate) lights: Lights,
     pub(crate) world: World,
@@ -50,9 +52,24 @@ pub(crate) struct Surface {
     pub metallic: f32,
     pub roughness: f32,
     pub transmission: f32,
+    pub thin: bool,
     pub ior: f32,
+    pub coat: f32,
+    pub coat_roughness: f32,
+    /// The coat lies flat over the bumps.
+    pub coat_normal: Vec3,
+    pub sheen: Vec3,
+    pub sheen_roughness: f32,
     pub emission: Vec3,
     pub light: Option<u32>,
+}
+
+impl Surface {
+    /// About how much of white light it sends back, for telling noise from detail.
+    pub fn look(&self) -> Vec3 {
+        let shine = 0.04 * (1.0 - self.metallic);
+        (self.color + shine + self.sheen * 0.5).min(Vec3::ONE)
+    }
 }
 
 impl Stage {
@@ -156,6 +173,10 @@ impl Stage {
             tris,
             faces,
             bvh,
+            insides: materials
+                .iter()
+                .map(|m| Some(m.inside()).filter(|i| *i != Inside::default() || m.is_veil()))
+                .collect(),
             materials,
             pictures,
             lights: Lights::default(),
@@ -295,6 +316,23 @@ impl Stage {
         self.materials[f.material as usize].alpha_mode == AlphaMode::Opaque
     }
 
+    /// The inside that begins or ends at a face, if light can get there.
+    pub(crate) fn inside(&self, tri: u32) -> Option<u32> {
+        let i = self.faces[tri as usize].material;
+        self.insides[i as usize].map(|_| i)
+    }
+
+    /// Whether a ray goes in where it meets a face, rather than out.
+    pub(crate) fn enters(&self, h: &Hit, dir: Vec3) -> bool {
+        let t = &self.tris[h.tri as usize];
+        t.ab.cross(t.ac).dot(dir) < 0.0
+    }
+
+    /// Whether a face is nothing but the edge of an inside.
+    pub(crate) fn is_veil(&self, tri: u32) -> bool {
+        self.materials[self.faces[tri as usize].material as usize].is_veil()
+    }
+
     /// The light a glowing face gives off at a point of it.
     pub(crate) fn glow(&self, tri: u32, u: f32, v: f32) -> Vec3 {
         let f = &self.faces[tri as usize];
@@ -338,6 +376,7 @@ impl Stage {
             }
             raised = at + up;
         }
+        let coat_normal = towards(normal, ray.dir, flat);
         if let Some(tex) = m.normal_texture.filter(|_| m.normal_strength > 0.0) {
             let (d1, d2) = (f.uvs[1] - f.uvs[0], f.uvs[2] - f.uvs[0]);
             let det = d1.perp_dot(d2);
@@ -353,11 +392,7 @@ impl Stage {
                     .normalize_or(normal);
             }
         }
-        // A bump may lean away from the eye; one that did would be black.
-        let lean = normal.dot(-ray.dir);
-        if lean < 0.01 {
-            normal = (normal - ray.dir * (0.01 - lean)).normalize_or(flat);
-        }
+        normal = towards(normal, ray.dir, flat);
         let mut color = m.base_color;
         if let Some(t) = &m.base_texture {
             color *= self.color(t, uv).truncate();
@@ -378,7 +413,13 @@ impl Stage {
             metallic,
             roughness,
             transmission: m.transmission,
+            thin: m.thin,
             ior: m.ior.max(1.0001),
+            coat: if front || m.thin { m.coat } else { 0.0 },
+            coat_roughness: m.coat_roughness,
+            coat_normal,
+            sheen: m.sheen,
+            sheen_roughness: m.sheen_roughness,
             emission: if front || m.double_sided {
                 self.glow(h.tri, h.u, h.v)
             } else {
@@ -386,6 +427,16 @@ impl Stage {
             },
             light: f.light,
         }
+    }
+}
+
+/// A normal that leans away from the eye would be black; this one does not.
+fn towards(normal: Vec3, dir: Vec3, flat: Vec3) -> Vec3 {
+    let lean = normal.dot(-dir);
+    if lean < 0.01 {
+        (normal - dir * (0.01 - lean)).normalize_or(flat)
+    } else {
+        normal
     }
 }
 

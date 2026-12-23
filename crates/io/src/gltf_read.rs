@@ -20,8 +20,11 @@ pub(crate) const LUMENS: f32 = 683.0;
 /// Most vertices all the primitives of a file may name.
 const MAX_ELEMENTS: usize = 48_000_000;
 
-const READS: [&str; 8] = [
+const READS: [&str; 11] = [
     "KHR_lights_punctual",
+    "KHR_materials_clearcoat",
+    "KHR_materials_sheen",
+    "KHR_materials_volume",
     "KHR_materials_emissive_strength",
     "KHR_materials_ior",
     "KHR_materials_transmission",
@@ -330,13 +333,41 @@ impl File<'_> {
             let pbr = &m["pbrMetallicRoughness"];
             let ext = &m["extensions"];
             let mut c = floats::<4>(&pbr["baseColorFactor"]).unwrap_or([1.0; 4]);
+            let coat = &ext["KHR_materials_clearcoat"];
+            let sheen = &ext["KHR_materials_sheen"];
+            let volume = &ext["KHR_materials_volume"];
+            let transmission =
+                float(&ext["KHR_materials_transmission"]["transmissionFactor"]).unwrap_or(0.0);
+            for (of, what) in [
+                (&coat["clearcoatTexture"], "varnish"),
+                (&coat["clearcoatRoughnessTexture"], "varnish"),
+                (&coat["clearcoatNormalTexture"], "varnish"),
+                (&sheen["sheenColorTexture"], "sheen"),
+                (&sheen["sheenRoughnessTexture"], "sheen"),
+                (&volume["thicknessTexture"], "thickness"),
+            ] {
+                if of.is_object() {
+                    self.warnings.insert(format!(
+                        "pictures of the {what} of a material are not supported and were left out"
+                    ));
+                }
+            }
             let mut n = Material {
                 name: m["name"].as_str().unwrap_or("").to_owned(),
                 metallic: float(&pbr["metallicFactor"]).unwrap_or(1.0),
                 roughness: float(&pbr["roughnessFactor"]).unwrap_or(1.0),
                 ior: float(&ext["KHR_materials_ior"]["ior"]).unwrap_or(1.5),
-                transmission: float(&ext["KHR_materials_transmission"]["transmissionFactor"])
-                    .unwrap_or(0.0),
+                transmission,
+                // glTF takes glass for a pane unless it says that it has an inside.
+                thin: transmission > 0.0 && float(&volume["thicknessFactor"]).unwrap_or(0.0) <= 0.0,
+                depth: float(&volume["attenuationDistance"]).unwrap_or(0.0),
+                depth_color: Vec3::from(
+                    floats::<3>(&volume["attenuationColor"]).unwrap_or([1.0; 3]),
+                ),
+                coat: float(&coat["clearcoatFactor"]).unwrap_or(0.0),
+                coat_roughness: float(&coat["clearcoatRoughnessFactor"]).unwrap_or(0.0),
+                sheen: Vec3::from(floats::<3>(&sheen["sheenColorFactor"]).unwrap_or_default()),
+                sheen_roughness: float(&sheen["sheenRoughnessFactor"]).unwrap_or(0.0),
                 emission: Vec3::from(floats::<3>(&m["emissiveFactor"]).unwrap_or_default()),
                 emission_strength: float(
                     &ext["KHR_materials_emissive_strength"]["emissiveStrength"],

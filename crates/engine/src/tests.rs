@@ -608,3 +608,137 @@ fn a_piece_of_the_map_is_taken_moved_and_packed() {
     assert!(s.execute("uv.move", &json!({ "by": [1] })).is_err());
     run(&mut s, "edit.undo", json!({}));
 }
+
+/// A field of what `measure` says.
+fn told(s: &mut Session, p: Value, key: &str) -> f64 {
+    let v = run(s, "measure", p);
+    v[key].as_f64().unwrap_or_else(|| panic!("{key}: {v}"))
+}
+
+fn close(a: f64, b: f64) {
+    assert!((a - b).abs() < 1e-4 * b.abs().max(1.0), "{a} {b}");
+}
+
+#[test]
+fn things_are_measured_as_they_stand() {
+    let mut s = Session::new(relieve_scene::Scene::new());
+    let a = id(&run(
+        &mut s,
+        "object.add",
+        json!({"kind": "cube", "size": 2, "location": [1000, 0, 0]}),
+    ));
+    run(
+        &mut s,
+        "transform.set",
+        json!({"object": a, "scale": [1, 2, 0.5], "rotation": [0, 0, 90]}),
+    );
+    let m = run(&mut s, "measure", json!({}));
+    close(m["volume"].as_f64().unwrap(), 8.0);
+    close(m["area"].as_f64().unwrap(), 2.0 * (8.0 + 2.0 + 4.0));
+    // Turned a quarter, its long side goes along X.
+    for (i, v) in [4.0, 2.0, 1.0].into_iter().enumerate() {
+        close(m["size"][i].as_f64().unwrap(), v);
+    }
+    // Along its own axes, one side at a time, and undone in one step.
+    run(&mut s, "transform.size", json!({"size": [2, 1, 1]}));
+    near(
+        s.size_of(&mut Default::default(), a).unwrap(),
+        Vec3::new(2.0, 1.0, 1.0),
+    );
+    near(
+        s.scene().object(a).unwrap().transform.scale,
+        Vec3::new(1.0, 0.5, 0.5),
+    );
+    // An array is measured with its copies.
+    run(
+        &mut s,
+        "modifier.add",
+        json!({"type": "array", "count": 3, "relative": [0, 0, 2]}),
+    );
+    close(told(&mut s, json!({}), "volume"), 6.0);
+    let b = id(&run(
+        &mut s,
+        "object.add",
+        json!({"kind": "plane", "location": [1000, 3, 4]}),
+    ));
+    let e = fail(&mut s, "transform.size", json!({"size": [2, 2, 1]}));
+    assert!(e.contains("flat"), "{e}");
+    run(&mut s, "transform.size", json!({"size": [4, 2, 0]}));
+    run(&mut s, "select.objects", json!({"objects": [a, b]}));
+    let m = run(&mut s, "measure", json!({}));
+    close(m["distance"].as_f64().unwrap(), 5.0);
+    // A sheet holds nothing.
+    assert!(m["volume"].is_null(), "{m}");
+}
+
+#[test]
+fn parts_of_a_mesh_are_measured() {
+    let mut s = Session::new(starting());
+    run(&mut s, "select.objects", json!({"objects": ["Cube"]}));
+    run(&mut s, "transform.set", json!({"scale": [1, 1, 3]}));
+    run(&mut s, "mode.toggle", json!({}));
+    let mesh = s.editing().unwrap().1.mesh.clone();
+    let side = |axis: usize, up: bool| {
+        (0..mesh.face_count())
+            .find(|f| {
+                (mesh.face_normal(*f)[axis] > 0.9) == up && mesh.face_normal(*f)[axis].abs() > 0.9
+            })
+            .unwrap()
+    };
+    let faces = |s: &mut Session, f: &[usize]| run(s, "select.parts", json!({"faces": f}));
+    run(&mut s, "select.faceMode", json!({}));
+    faces(&mut s, &[side(0, true)]);
+    close(told(&mut s, json!({}), "area"), 12.0);
+    close(told(&mut s, json!({}), "perimeter"), 16.0);
+    faces(&mut s, &[side(0, true), side(2, true)]);
+    close(told(&mut s, json!({}), "angle"), 90.0);
+    faces(&mut s, &[side(2, false), side(2, true)]);
+    close(told(&mut s, json!({}), "distance"), 6.0);
+    // Three corners of the top: two edges at a right angle.
+    let top = mesh.face(side(2, true));
+    let two = [[top[0], top[1]], [top[1], top[2]]];
+    run(&mut s, "select.edgeMode", json!({}));
+    run(&mut s, "select.parts", json!({"edges": two}));
+    close(told(&mut s, json!({}), "length"), 4.0);
+    close(told(&mut s, json!({}), "angle"), 90.0);
+    run(&mut s, "select.vertexMode", json!({}));
+    run(
+        &mut s,
+        "select.parts",
+        json!({"vertices": [top[0], top[2]]}),
+    );
+    close(told(&mut s, json!({}), "distance"), 8f64.sqrt());
+}
+
+#[test]
+fn paths_and_units() {
+    let mut s = Session::new(starting());
+    let two = json!({"points": [[0, 0, 0], [3, 4, 0]]});
+    close(told(&mut s, two, "distance"), 5.0);
+    let three = json!({"points": [[1, 0, 0], [0, 0, 0], [1, 1, 0]]});
+    close(told(&mut s, three, "angle"), 45.0);
+    fail(&mut s, "measure", json!({"points": [[0, 0, 0]]}));
+    assert!(!s.is_unsaved());
+    run(&mut s, "scene.units", json!({"unit": "mm"}));
+    assert_eq!(s.scene().units, relieve_scene::Unit::Millimetres);
+    // Kept in the file, and in metres for programs all the same.
+    let back = relieve_scene::from_bytes(&relieve_scene::to_bytes(s.scene()).unwrap()).unwrap();
+    assert_eq!(back.units, relieve_scene::Unit::Millimetres);
+    let two = json!({"points": [[0, 0, 0], [3, 4, 0]]});
+    close(told(&mut s, two, "distance"), 5.0);
+    fail(&mut s, "scene.units", json!({"unit": "miles"}));
+    run(&mut s, "edit.undo", json!({}));
+    assert_eq!(s.scene().units, relieve_scene::Unit::Metres);
+    // Written and read in millimetres.
+    let path = std::env::temp_dir().join(format!("relieve-units-{}.stl", std::process::id()));
+    run(&mut s, "file.export", json!({"path": path, "scale": 0.001}));
+    let p = json!({"path": path, "unit": "mm", "discard": true});
+    run(&mut s, "file.open", p);
+    std::fs::remove_file(&path).unwrap();
+    let o = s.scene().objects[0].id;
+    let size = s.size_of(&mut Default::default(), o).unwrap();
+    near(size, Vec3::splat(2.0));
+    assert_eq!(s.scene().units, relieve_scene::Unit::Millimetres);
+    run(&mut s, "file.new", json!({"unit": "in", "discard": true}));
+    assert_eq!(s.scene().units, relieve_scene::Unit::Inches);
+}

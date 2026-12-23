@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AppStream metadata (software centres). Template: package.sh substitutes @VERSION@ and @DATE@
+     from Cargo.toml and the build date. -->
+<component type="desktop-application">
+  <id>dev.danielmiguelt.Relieve</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT OR Apache-2.0</project_license>
+  <name>Relieve</name>
+  <summary>Model, texture, light and render in 3D</summary>
+  <developer id="com.getnodalia">
+    <name>Nodalia</name>
+  </developer>
+  <description>
+    <p>
+      Relieve is Nodalia's 3D application. Model with vertices, edges and faces, modifiers and
+      solid booleans; unwrap a mesh and paint it with textures; light the scene and render it with
+      a path tracer that has glass, varnish, cloth and smoke.
+    </p>
+    <p>
+      It opens and writes glTF, OBJ, STL and PLY, and measures in millimetres, metres or inches.
+      Everything the window does can also be done from the command line, with relieve-cli.
+    </p>
+    <p>It is at an early stage: there is no sculpting, animation or simulation yet.</p>
+  </description>
+  <launchable type="desktop-id">dev.danielmiguelt.Relieve.desktop</launchable>
+  <icon type="stock">dev.danielmiguelt.Relieve</icon>
+  <url type="homepage">https://getnodalia.com/relieve</url>
+  <url type="bugtracker">https://github.com/getnodalia/relieve/issues</url>
+  <url type="help">https://github.com/getnodalia/relieve</url>
+  <url type="contact">https://github.com/getnodalia/relieve/issues</url>
+  <categories>
+    <category>Graphics</category>
+    <category>3DGraphics</category>
+  </categories>
+  <keywords>
+    <keyword>3d</keyword>
+    <keyword>modelling</keyword>
+    <keyword>mesh</keyword>
+    <keyword>render</keyword>
+    <keyword>material</keyword>
+    <keyword>gltf</keyword>
+  </keywords>
+  <branding>
+    <color type="primary" scheme_preference="light">#ecd3b4</color>
+    <color type="primary" scheme_preference="dark">#69411c</color>
+  </branding>
+  <requires>
+    <display_length compare="ge">860</display_length>
+  </requires>
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+  </supports>
+  <provides>
+    <binary>relieve</binary>
+    <binary>relieve</binary>
+  </provides>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="@VERSION@" date="@DATE@"/>
+  </releases>
+</component>

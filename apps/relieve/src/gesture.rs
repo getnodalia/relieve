@@ -5,6 +5,7 @@
 use crate::i18n::{tr, trf};
 use glam::{Mat4, Quat, Vec2, Vec3};
 use relieve_mesh::{Mesh, Topology};
+use relieve_scene::Unit;
 use relieve_viewport::View;
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -90,6 +91,8 @@ pub struct Gesture {
     /// Metres and degrees of each step.
     pub step: f32,
     pub turn_step: f32,
+    /// What lengths are typed and shown in.
+    pub unit: Unit,
     fine: bool,
 }
 
@@ -169,6 +172,7 @@ impl Gesture {
             snap: false,
             step: 0.1,
             turn_step: 15.0,
+            unit: Unit::Metres,
             fine: false,
         }
     }
@@ -218,6 +222,12 @@ impl Gesture {
         self.typed.parse::<f32>().ok().filter(|n| n.is_finite())
     }
 
+    /// What was typed as a length, in metres.
+    fn typed_length(&self) -> Option<f32> {
+        self.number()
+            .map(|n| (f64::from(n) * self.unit.metres()) as f32)
+    }
+
     /// An axis in the world.
     pub fn axis(&self, i: usize) -> Vec3 {
         let a = Vec3::AXES.get(i).copied().unwrap_or(Vec3::Z);
@@ -256,7 +266,7 @@ impl Gesture {
 
     /// The step of the pointer in the world, when moving.
     fn shift(&self, view: &View) -> Vec3 {
-        let typed = self.number();
+        let typed = self.typed_length();
         match self.lock {
             Lock::Axis(i) => {
                 let a = self.axis(i);
@@ -330,7 +340,7 @@ impl Gesture {
 
     /// A length in the object's own units.
     fn length(&self, view: &View, out: bool) -> f32 {
-        if let Some(n) = self.number() {
+        if let Some(n) = self.typed_length() {
             return n.max(0.0);
         }
         let (start, now) = self.away(view);
@@ -389,7 +399,7 @@ impl Gesture {
                 Lock::Free => {
                     let along = self.place.transform_vector3(self.normal);
                     let d = self
-                        .number()
+                        .typed_length()
                         .unwrap_or_else(|| step(self.along(view, along), self.step, self.snap));
                     json!({ "distance": neat(d) })
                 }
@@ -421,25 +431,23 @@ impl Gesture {
     /// What it is doing, in a few words.
     pub fn says(&self, view: &View) -> String {
         let p = self.params(view);
-        let n = |v: &Value| format!("{:.3}", v.as_f64().unwrap_or(0.0));
+        let len = |v: &Value| self.unit.length(v.as_f64().unwrap_or(0.0));
+        let by = || {
+            let l = |i: usize| self.unit.number(p["by"][i].as_f64().unwrap_or(0.0));
+            format!("X {}   Y {}   Z {} {}", l(0), l(1), l(2), self.unit.sign())
+        };
         let mut out = match self.kind {
-            Kind::Move => {
-                let l = |i: usize| p["by"].get(i).map(&n).unwrap_or_default();
-                format!("X {}   Y {}   Z {}", l(0), l(1), l(2))
-            }
+            Kind::Move => by(),
             Kind::Rotate => format!("{:.1}°", p["angle"].as_f64().unwrap_or(0.0)),
             Kind::Scale => format!("× {:.3}", self.factor(view)),
             Kind::Extrude => match p.get("distance") {
-                Some(d) => format!("{} m", n(d)),
-                None => {
-                    let l = |i: usize| p["by"].get(i).map(&n).unwrap_or_default();
-                    format!("X {}   Y {}   Z {}", l(0), l(1), l(2))
-                }
+                Some(d) => len(d),
+                None => by(),
             },
-            Kind::Inset => format!("{} m", n(&p["amount"])),
+            Kind::Inset => len(&p["amount"]),
             Kind::Bevel => trf(
-                "{} m, segments: {}",
-                &[&n(&p["width"]), &self.steps.to_string()],
+                "{}, segments: {}",
+                &[&len(&p["width"]), &self.steps.to_string()],
             ),
             Kind::Cut if !self.is_ready() => tr("Point at an edge to cut across"),
             Kind::Cut => trf("cuts: {}", &[&self.steps.to_string()]),
@@ -455,7 +463,7 @@ impl Gesture {
             out += &format!("   {}", trf(how, &[name]));
         }
         if self.near > 0.0 && self.editing {
-            out += &format!("   ◌ {:.2} m", self.near);
+            out += &format!("   ◌ {}", self.unit.length(f64::from(self.near)));
         }
         out
     }
@@ -534,6 +542,27 @@ mod tests {
         assert_eq!(p["local"], true);
         g.press_axis(Lock::Axis(0));
         assert_eq!((g.lock, g.local), (Lock::Free, false));
+    }
+
+    #[test]
+    fn lengths_are_typed_in_the_unit() {
+        let v = front();
+        let mut g = Gesture::new("transform.move", Kind::Move, Vec2::ZERO, Vec3::ZERO);
+        g.unit = Unit::Millimetres;
+        g.press_axis(Lock::Axis(0));
+        g.type_in("250");
+        near(&g.params(&v)["by"], [0.25, 0.0, 0.0]);
+        assert!(g.says(&v).starts_with("X 250.00   Y 0.00   Z 0.00 mm"));
+        let mut b = Gesture::new("mesh.bevel", Kind::Bevel, Vec2::ZERO, Vec3::ZERO);
+        b.unit = Unit::Inches;
+        b.type_in("2");
+        let w = b.params(&v)["width"].as_f64().unwrap();
+        assert!((w - 0.0508).abs() < 1e-6, "{w}");
+        // Neither angles nor factors are lengths.
+        let mut r = Gesture::new("transform.scale", Kind::Scale, Vec2::ZERO, Vec3::ZERO);
+        r.unit = Unit::Millimetres;
+        r.type_in("2");
+        near(&r.params(&v)["by"], [2.0; 3]);
     }
 
     #[test]

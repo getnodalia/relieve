@@ -3,6 +3,7 @@
 
 use crate::EngineError;
 use glam::{Vec2, Vec3};
+use relieve_scene::Unit;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use serde_json::Value;
@@ -106,6 +107,19 @@ impl<'a> Params<'a> {
         match list.and_then(|l| <[f32; N]>::try_from(l).ok()) {
             Some(n) => Ok(Some(n)),
             None => wrong(name, says, v),
+        }
+    }
+
+    /// A unit of length by its sign.
+    pub fn unit(&self, name: &str) -> Got<Option<Unit>> {
+        let Some(t) = self.text(name)? else {
+            return Ok(None);
+        };
+        match Unit::ALL.into_iter().find(|u| u.sign() == t) {
+            Some(u) => Ok(Some(u)),
+            None => Err(EngineError(format!(
+                "“{name}” must be one of mm, cm, m, in, ft"
+            ))),
         }
     }
 

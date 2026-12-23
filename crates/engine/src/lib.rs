@@ -4,11 +4,13 @@
 //! running these commands, so they all do exactly the same. Nothing here draws or asks.
 
 mod cmd;
+mod measure;
 mod params;
 mod sample;
 mod session;
 
 pub use cmd::{command, commands, Command, Needs};
+pub use measure::{between, Amount, Reading};
 pub use params::Params;
 pub use sample::{sample, starting, SAMPLES};
 pub use session::{Last, Mode, Session};

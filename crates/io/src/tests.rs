@@ -28,6 +28,10 @@ fn sample() -> Scene {
         name: "Wood".into(),
         base_color: Vec3::new(0.8, 0.4, 0.2),
         roughness: 0.7,
+        coat: 0.8,
+        coat_roughness: 0.15,
+        sheen: Vec3::new(0.1, 0.2, 0.3),
+        sheen_roughness: 0.6,
         base_texture: Some(tex),
         ..Material::default()
     });
@@ -37,6 +41,8 @@ fn sample() -> Scene {
         emission_strength: 3.0,
         transmission: 0.5,
         ior: 1.33,
+        depth: 0.2,
+        depth_color: Vec3::new(0.9, 0.5, 0.1),
         alpha: 0.5,
         alpha_mode: AlphaMode::Mask(0.3),
         ..Material::default()
@@ -223,6 +229,14 @@ fn gltf_gives_back_the_scene() {
                     m.alpha_mode
                 )
             );
+            let more = |m: &Material| (m.thin, m.depth, m.depth_color, m.coat, m.sheen);
+            assert_eq!(more(n), more(m));
+            if m.coat > 0.0 {
+                assert_eq!(n.coat_roughness, m.coat_roughness);
+            }
+            if m.sheen != Vec3::ZERO {
+                assert_eq!(n.sheen_roughness, m.sheen_roughness);
+            }
             if let (Some(a), Some(b)) = (m.base_texture, n.base_texture) {
                 for uv in [Vec2::ZERO, Vec2::new(0.3, 0.8)] {
                     assert!((a.place(uv) - b.place(uv)).length() < 1e-5);
@@ -284,6 +298,30 @@ fn the_plain_formats_give_back_the_shapes() {
             assert!((volume(&i.scene) - volume(&s)).abs() < 1e-3, "{f:?}");
         }
         assert_eq!(faces(&again(&s, Format::Ply, &o).scene), faces(&s));
+    }
+}
+
+#[test]
+fn numbers_in_a_file_can_be_millimetres() {
+    let mut s = Scene::new();
+    let mesh = ObjectKind::Mesh(MeshData::new(cylinder(1.0, 2.0, 9)));
+    s.add("a", mesh, Transform::at(Vec3::X), None);
+    for format in [Format::Obj, Format::Stl, Format::Ply] {
+        let o = ExportOptions {
+            scale: 0.001,
+            ..ExportOptions::default()
+        };
+        let bytes = export_bytes(&s, format, "a", &o).unwrap().remove(0).1;
+        let read = |scale| {
+            let o = ImportOptions { y_up: None, scale };
+            let i = import_bytes(&bytes, format, "a", &o, &|_| Err(String::new())).unwrap();
+            i.scene.objects[0].mesh().unwrap().mesh.bounds().unwrap()
+        };
+        let (lo, hi) = read(1.0);
+        assert!((hi.z - lo.z - 2000.0).abs() < 0.01, "{format:?} {lo} {hi}");
+        let (lo, hi) = read(0.001);
+        assert!((hi.z - lo.z - 2.0).abs() < 1e-4, "{format:?} {lo} {hi}");
+        assert!((hi.x - 2.0).abs() < 1e-4, "{format:?} {lo} {hi}");
     }
 }
 

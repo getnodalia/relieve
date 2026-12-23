@@ -15,6 +15,7 @@ use crate::rescue::Rescue;
 use crate::settings::Settings;
 use crate::theme;
 use crate::thumbs::Thumbs;
+use crate::updates::Updates;
 use crate::view::{gesture_of, Shade, ViewState};
 use crate::widgets as w;
 use egui::{
@@ -45,13 +46,15 @@ pub enum Tool {
     Move,
     Rotate,
     Scale,
+    Measure,
 }
 
-const TOOLS: [(Tool, &str, &str); 4] = [
+const TOOLS: [(Tool, &str, &str); 5] = [
     (Tool::Select, "Select", "select"),
     (Tool::Move, "Move", "pan"),
     (Tool::Rotate, "Rotate", "rotate"),
     (Tool::Scale, "Scale", "scale"),
+    (Tool::Measure, "Measure", "ruler"),
 ];
 
 /// How the window is arranged for a kind of work.
@@ -85,6 +88,8 @@ pub struct App {
     pub folder: Option<PathBuf>,
     pub tool: Tool,
     pub gesture: Option<Gesture>,
+    /// What the panel said of the selection's size.
+    pub said: Option<crate::ruler::Said>,
     /// Along the object's own axes.
     pub own_axes: bool,
     /// Proportional editing, and how far it reaches.
@@ -104,6 +109,9 @@ pub struct App {
     pub pages: preferences::State,
     pub after: Option<After>,
     pub control: Option<Control>,
+    /// What the file manager and other launches ask for.
+    opener: Option<nodalia_open::Opener>,
+    updates: Updates,
     work: usize,
     /// How much of the middle the texture map takes.
     split: f32,
@@ -128,6 +136,7 @@ pub struct App {
 pub struct Start {
     pub render: Option<eframe::egui_wgpu::RenderState>,
     pub open: Option<PathBuf>,
+    pub opener: Option<nodalia_open::Opener>,
     pub control: Option<Control>,
 }
 
@@ -154,6 +163,11 @@ impl App {
         start: Start,
     ) -> App {
         dress(ctx, &settings);
+        if let Some(o) = &start.opener {
+            let ctx = ctx.clone();
+            o.set_wake(move || ctx.request_repaint());
+        }
+        let look = settings.updates && start.control.is_none();
         let mut app = App {
             ctx: ctx.clone(),
             session: Session::default(),
@@ -161,6 +175,7 @@ impl App {
             view: ViewState::new(start.render),
             tool: Tool::Move,
             gesture: None,
+            said: None,
             own_axes: false,
             near_on: false,
             near: 0.5,
@@ -177,6 +192,8 @@ impl App {
             pages: Default::default(),
             after: None,
             control: start.control,
+            opener: start.opener,
+            updates: Updates::new(ctx, look),
             map: MapView::default(),
             split: 0.5,
             work: 0,
@@ -198,7 +215,8 @@ impl App {
         };
         app.view.eye.focal = app.settings.focal;
         app.session.names = Some(tr);
-        app.run("file.new", &json!({}));
+        let unit = app.settings.units.sign();
+        app.run("file.new", &json!({ "unit": unit }));
         app.view_whole();
         match start.open {
             Some(p) => app.go(ctx, After::Open(p)),
@@ -339,6 +357,7 @@ impl App {
             "ui.home" => self.at_home = true,
             "ui.preferences" => self.dialog = Some(Dialog::Preferences),
             "ui.shortcuts" => self.dialog = Some(Dialog::Shortcuts),
+            "ui.updates" => self.updates.check(&ctx),
             "ui.about" => self.dialog = Some(Dialog::About),
             "ui.unite" => self.run("object.boolean", &json!({ "operation": "union" })),
             "ui.subtract" => self.run("object.boolean", &json!({ "operation": "difference" })),
@@ -417,15 +436,20 @@ impl App {
     pub fn go(&mut self, ctx: &egui::Context, then: After) {
         match then {
             After::New(start) => {
-                self.run("file.new", &json!({ "start": start, "discard": true }));
+                self.run(
+                    "file.new",
+                    &json!({ "start": start, "unit": self.settings.units.sign(), "discard": true }),
+                );
                 self.show_document();
             }
             After::Open(path) => {
                 let (tell, answer) = channel();
                 let (ctx, from) = (ctx.clone(), path.clone());
+                let unit = self.settings.units.sign();
                 let read = move || {
                     let mut s = Session::default();
-                    let p = json!({ "path": from.to_string_lossy(), "discard": true });
+                    let p =
+                        json!({ "path": from.to_string_lossy(), "unit": unit, "discard": true });
                     let done = s.execute("file.open", &p).map(|_| s).map_err(|e| e.0);
                     let _ = tell.send(done);
                     ctx.request_repaint();
@@ -438,6 +462,16 @@ impl App {
                 self.leaving = true;
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
+        }
+    }
+
+    /// How many metres a number in this file is. Files that do not say are taken to be in the unit
+    /// of the scene.
+    fn file_scale(&self, path: &Path) -> f64 {
+        let ending = path.extension().map(|e| e.to_ascii_lowercase());
+        match ending.as_ref().and_then(|e| e.to_str()) {
+            Some("obj" | "stl" | "ply") => self.session.scene().units.metres(),
+            _ => 1.0,
         }
     }
 
@@ -454,6 +488,7 @@ impl App {
         self.at_home = false;
         self.opened = true;
         self.gesture = None;
+        self.view.ruler = Default::default();
         self.renaming = None;
         self.folded.clear();
         self.view.by_camera = false;
@@ -593,14 +628,20 @@ impl App {
             Ask::Open => self.guard(After::Open(path)),
             Ask::Save => self.save(Some(&ended(relieve_scene::EXTENSION))),
             Ask::Import => {
-                self.run("file.import", &json!({ "path": text }));
+                self.run(
+                    "file.import",
+                    &json!({ "path": text, "scale": self.file_scale(&path) }),
+                );
                 self.at_home = false;
                 self.opened = true;
             }
             Ask::Export => {
                 let p = ended("glb").to_string_lossy().into_owned();
                 let before = self.toasts.len();
-                self.run("file.export", &json!({ "path": p }));
+                self.run(
+                    "file.export",
+                    &json!({ "path": p, "scale": self.file_scale(Path::new(&p)) }),
+                );
                 if self.toasts.len() == before {
                     self.tell(tr("Exported"), false);
                 }
@@ -789,6 +830,10 @@ impl App {
             if typing && !whole && !matches!(key, Key::F1 | Key::F12) {
                 continue;
             }
+            if key == Key::Escape && self.tool == Tool::Measure {
+                self.view.ruler.points.clear();
+                continue;
+            }
             if let Some(id) = self.id_for(key, mods) {
                 self.start(id);
                 if self.gesture.is_some() || self.map.is_working() {
@@ -829,6 +874,7 @@ impl App {
         self.answer(&ctx);
         self.take_outside(&ctx);
         self.keys(&ctx);
+        w::show_in(&ctx, self.session.scene().units);
         if ctx.input(|i| i.viewport().close_requested()) && !self.leaving {
             self.settle();
             if self.session.is_unsaved() {
@@ -856,6 +902,8 @@ impl App {
             self.workspace(ui, &look, body);
         }
         self.dialogs(&ctx, &look);
+        let safe = !self.session.is_unsaved();
+        self.updates.show(&ctx, safe);
         self.messages(ui, &look, full);
         if self.own_frame() {
             chrome::resize_edges(ui, full);
@@ -901,6 +949,15 @@ impl App {
                 if let Some(id) = menu::known(&id).filter(|_| self.dialog.is_none()) {
                     self.start(id);
                 }
+            }
+        }
+        // A question on screen is answered before another file comes.
+        if self.dialog.is_none() && self.loading.is_none() {
+            let sent = self.opener.as_ref().map(|o| o.take_files());
+            if let Some(p) = sent.and_then(|mut f| f.pop()) {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+                ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+                self.guard(After::Open(p));
             }
         }
         let dropped = ctx.input(|i| i.raw.dropped_files.first().map(|f| f.path().to_owned()));
@@ -1049,6 +1106,7 @@ impl App {
                 ("file.open", "folder"),
                 ("ui.preferences", "settings"),
                 ("ui.shortcuts", "keyboard"),
+                ("ui.updates", "refresh"),
                 ("ui.about", "info"),
             ] {
                 if id == "ui.preferences" {
@@ -1282,6 +1340,9 @@ impl App {
             if let ObjectKind::Mesh(d) = &o.kind {
                 faces += self.ev.get(scene, o.id, d).mesh.face_count();
             }
+        }
+        if scene.objects.len() == 1 {
+            return trf("1 object · {} faces", &[&faces.to_string()]);
         }
         trf(
             "{} objects · {} faces",

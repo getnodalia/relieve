@@ -111,11 +111,15 @@ pub struct ImportOptions {
 
 impl ImportOptions {
     fn scale(&self) -> f32 {
-        if self.scale.is_finite() && self.scale > 0.0 {
-            self.scale
-        } else {
-            1.0
-        }
+        or_one(self.scale)
+    }
+}
+
+fn or_one(scale: f32) -> f32 {
+    if scale.is_finite() && scale > 0.0 {
+        scale
+    } else {
+        1.0
     }
 }
 
@@ -124,10 +128,18 @@ impl ImportOptions {
 pub struct ExportOptions {
     /// Which way is up in the file; as in [`ImportOptions`].
     pub y_up: Option<bool>,
+    /// Metres per unit of the file; zero means one. glTF is always in metres.
+    pub scale: f32,
     /// Writes STL and PLY as text.
     pub text: bool,
     /// Only these objects; empty for all that are shown.
     pub only: Vec<relieve_scene::ObjectId>,
+}
+
+impl ExportOptions {
+    pub(crate) fn scale(&self) -> f32 {
+        or_one(self.scale)
+    }
 }
 
 /// What came out of a file.

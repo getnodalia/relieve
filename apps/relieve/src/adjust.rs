@@ -41,7 +41,7 @@ fn f(param: &'static str, label: &'static str, kind: Kind, or: Value) -> Field {
 pub fn fields(last: &Last) -> Vec<Field> {
     use Kind::{Count, Flag, Three, Two};
     let len = || Kind::Number(Number::length());
-    let size = || Kind::Number(Number::new(1e-4..=1e6, 0.01, 3).unit(" m"));
+    let size = || Kind::Number(Number::new(1e-4..=1e6, 0.01, 3).metres());
     let turn = || Kind::Number(Number::degrees());
     let some = || Three(Number::length());
     let zero = json!([0, 0, 0]);

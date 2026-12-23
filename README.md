@@ -13,10 +13,13 @@ It is in early development: there is no release yet.
 - **Modifiers** that leave the mesh as it was: subdivision, mirror, array, solidify, bevel,
   displace, deform, smooth, weld, triangulate and boolean.
 - **Solids** joined, cut and crossed with each other, at once or as a modifier.
-- **Materials and light.** Physically based materials with picture textures, unwrapping by seams or charts,
+- **Materials and light.** Physically based materials with picture textures, varnish, the sheen of
+  cloth, tinted glass and smoke, unwrapping by seams or charts,
   box, plane or sphere, a texture map edited by hand, lights, cameras and a sky.
+- **Real sizes.** Scenes in millimetres, centimetres, metres, inches or feet, a ruler in the view,
+  and the area, volume, lengths and angles of what is selected.
 - **Views.** A GPU view (solid, material preview) and a path tracer on the CPU for the rendered view
-  and for stills in PNG or EXR.
+  and for stills in PNG or EXR, which are cleaned of noise.
 - **Files.** Its own `.relieve`; reads and writes glTF, GLB, OBJ, STL and PLY.
 - **From a script.** Every action is a command with an id, which the window, the command line and
   the control channel all run.

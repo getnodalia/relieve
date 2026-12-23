@@ -68,6 +68,8 @@ pub struct Settings {
     pub own_controls: bool,
     pub banner: bool,
     pub home: bool,
+    /// Looks for a new version at the start.
+    pub updates: bool,
     /// How large everything is.
     pub zoom: f32,
     pub still: bool,
@@ -86,6 +88,8 @@ pub struct Settings {
     pub stats: bool,
     /// New scenes have nothing in them, instead of a cube.
     pub start_empty: bool,
+    /// What lengths are shown in, in new scenes.
+    pub units: relieve_scene::Unit,
     /// Metres and degrees that a drag goes at a time with Ctrl.
     pub move_step: f32,
     pub turn_step: f32,
@@ -105,6 +109,7 @@ impl Default for Settings {
             own_controls: true,
             banner: true,
             home: true,
+            updates: true,
             zoom: 1.0,
             still: false,
             drag: Drag::Orbit,
@@ -119,6 +124,7 @@ impl Default for Settings {
             gizmo: true,
             stats: true,
             start_empty: false,
+            units: relieve_scene::Unit::Metres,
             move_step: 0.1,
             turn_step: 15.0,
             live_samples: 256,

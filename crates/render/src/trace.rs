@@ -5,11 +5,11 @@ use crate::bvh::Ray;
 use crate::film::Film;
 use crate::lights::Glow;
 use crate::sample::{disc, Sampler};
-use crate::shade::Shader;
+use crate::shade::{phase, scattered, Shader};
 use crate::stage::Stage;
 use glam::{Mat4, Vec2, Vec3};
 use rayon::prelude::*;
-use relieve_scene::{Camera, CameraKind, ObjectKind, Scene};
+use relieve_scene::{Camera, CameraKind, Inside, ObjectKind, Scene};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// The most light one path may bring after its first bounce.
@@ -84,11 +84,15 @@ impl View {
 /// Adds one path to every pixel. False if `stop` ended it, and then the film is as it was.
 pub fn trace(stage: &Stage, view: &View, film: &mut Film, bounces: u32, stop: &AtomicBool) -> bool {
     if film.width != view.width || film.height != view.height {
-        *film = Film::new(view.width, view.height);
+        *film = if film.guides.is_empty() {
+            Film::new(view.width, view.height)
+        } else {
+            Film::to_clean(view.width, view.height)
+        };
     }
     let pass = film.passes;
     let width = view.width as usize;
-    let rows: Vec<Vec<[f32; 4]>> = (0..view.height as usize)
+    let rows: Vec<Vec<Seen>> = (0..view.height as usize)
         .into_par_iter()
         .map(|y| {
             if stop.load(Ordering::Relaxed) {
@@ -119,58 +123,163 @@ pub fn trace(stage: &Stage, view: &View, film: &mut Film, bounces: u32, stop: &A
     if stop.load(Ordering::Relaxed) || rows.iter().any(|r| r.len() != width) {
         return false;
     }
-    for (sum, new) in film.sum.iter_mut().zip(rows.iter().flatten()) {
-        for k in 0..4 {
-            sum[k] += new[k];
-        }
-    }
+    film.sum
+        .par_chunks_mut(width)
+        .zip(&rows)
+        .for_each(|(sums, new)| {
+            for (sum, s) in sums.iter_mut().zip(new) {
+                for (sum, new) in sum
+                    .iter_mut()
+                    .zip([s.light.x, s.light.y, s.light.z, s.cover])
+                {
+                    *sum += new;
+                }
+            }
+        });
+    film.guides
+        .par_chunks_mut(width)
+        .zip(&rows)
+        .for_each(|(guides, new)| {
+            for (g, s) in guides.iter_mut().zip(new) {
+                g.add(s.light, s.color, s.normal, pass % 2 == 1);
+            }
+        });
     film.passes += 1;
     true
 }
 
-fn path(stage: &Stage, mut ray: Ray, bounces: u32, s: &mut Sampler) -> [f32; 4] {
+/// The insides a path is in, the last one entered on top.
+#[derive(Clone, Copy, Default)]
+struct Within {
+    list: [u32; 6],
+    count: usize,
+}
+
+impl Within {
+    /// Goes through the edge of one.
+    fn cross(&mut self, inside: u32, entering: bool) {
+        if entering {
+            if let Some(slot) = self.list.get_mut(self.count) {
+                *slot = inside;
+                self.count += 1;
+            }
+            return;
+        }
+        let list = &mut self.list[..self.count];
+        if let Some(i) = list.iter().rposition(|m| *m == inside) {
+            list.copy_within(i + 1.., i);
+            self.count -= 1;
+        }
+    }
+
+    fn now(&self, stage: &Stage) -> Inside {
+        let top = self.count.checked_sub(1).and_then(|i| self.list.get(i));
+        top.and_then(|m| stage.insides.get(*m as usize).copied().flatten())
+            .unwrap_or_default()
+    }
+}
+
+fn fade(rate: Vec3, far: f32) -> Vec3 {
+    (rate * -far).exp()
+}
+
+/// The most often a path may turn inside smoke. Chance ends nearly all of them long before.
+const TURNS: u32 = 256;
+
+/// What one path brings.
+struct Seen {
+    light: Vec3,
+    /// 0 where the background is left out.
+    cover: f32,
+    /// The own colour of the first thing that is not a mirror or clear glass, and how it faces.
+    color: Vec3,
+    normal: Vec3,
+}
+
+/// The least roughness of what has a look of its own, instead of that of what is around it.
+const MIRROR: f32 = 0.1;
+
+fn path(stage: &Stage, mut ray: Ray, bounces: u32, s: &mut Sampler) -> Seen {
     let mut light = Vec3::ZERO;
     let mut carry = Vec3::ONE;
     let mut cover = 1.0;
     // How likely the last bounce was, to share the light out with aiming at it; `None` when
     // lights could not have been aimed at.
     let mut chance: Option<f32> = None;
+    let mut within = Within::default();
     let mut depth = 0;
     let mut passed = 0;
+    let mut turns = 0;
+    let mut color = Vec3::ONE;
+    let mut normal = Vec3::ZERO;
+    let mut known = false;
     while depth <= bounces {
-        let add = |light: &mut Vec3, more: Vec3| {
-            if !more.is_finite() {
-                return;
-            }
-            let top = more.max_element();
-            *light += if depth > 1 && top > INDIRECT_LIMIT {
-                more * (INDIRECT_LIMIT / top)
-            } else {
-                more
-            };
-        };
+        let deep = depth + turns > 1;
+        let first = depth == 0 && turns == 0;
         let hit = stage.bvh.nearest(&ray, f32::MAX);
         let far = hit.map_or(f32::MAX, |h| h.t);
-        if depth > 0 {
+        let inside = within.now(stage);
+        // An inside whose edge is never met was not closed, and has no end to fade towards.
+        if hit.is_some() && inside.cloud > 0.0 {
+            let t = -(1.0 - s.one()).ln() / inside.cloud;
+            if t < far {
+                let at = ray.from + ray.dir * t;
+                carry *= fade(inside.absorb, t) * inside.color;
+                turns += 1;
+                let (pick, aim) = (s.one(), s.two());
+                if let Some(a) = stage.lights.aim(at, pick, aim) {
+                    let p = phase(a.dir.dot(ray.dir), inside.ahead);
+                    let to = Ray {
+                        from: at,
+                        dir: a.dir,
+                    };
+                    let seen = clear(stage, &to, a.far * 0.9999, &within);
+                    let l = glow(stage, a.light);
+                    add(
+                        &mut light,
+                        deep,
+                        carry * l * seen * (p * balance(a.pdf, p) / a.pdf),
+                    );
+                }
+                let (dir, p) = scattered(ray.dir, inside.ahead, s.two());
+                chance = Some(p);
+                ray = Ray { from: at, dir };
+                if turns > 4 && !goes_on(&mut carry, s) || turns >= TURNS {
+                    break;
+                }
+                continue;
+            }
+        }
+        if hit.is_some() {
+            carry *= fade(inside.absorb, far);
+        }
+        if !first {
             // The eye does not see lamps, only what they light.
             stage.lights.along(&ray, far, |l, pdf| {
                 let share = chance.map_or(1.0, |c| balance(c, pdf));
-                add(&mut light, carry * l * share);
+                add(&mut light, deep, carry * l * share);
             });
         }
         let Some(hit) = hit else {
-            if depth == 0 && stage.transparent {
+            if first && stage.transparent {
                 cover = 0.0;
             } else {
-                add(&mut light, carry * stage.world.light(ray.dir));
+                add(&mut light, deep, carry * stage.world.light(ray.dir));
             }
             break;
         };
-        if !stage.is_opaque(hit.tri) && s.one() >= stage.cover(&hit) {
+        let veil = stage.is_veil(hit.tri);
+        if veil || (!stage.is_opaque(hit.tri) && s.one() >= stage.cover(&hit)) {
             // Straight on, as if nothing were there; a limit ends endless sheets.
             passed += 1;
             if passed > 64 {
                 break;
+            }
+            if let Some(i) = stage.inside(hit.tri).filter(|_| veil) {
+                // Smoke hides what is behind it by chance, so that would say more of chance than of
+                // the picture.
+                known = true;
+                within.cross(i, stage.enters(&hit, ray.dir));
             }
             let on = ray.from + ray.dir * hit.t;
             ray.from = on + ray.dir * step(on);
@@ -182,10 +291,17 @@ fn path(stage: &Stage, mut ray: Ray, bounces: u32, s: &mut Sampler) -> [f32; 4] 
                 (Some(c), Some(l)) => balance(c, stage.lights.pdf_of_face(l, ray.dir, hit.t)),
                 _ => 1.0,
             };
-            add(&mut light, carry * surface.emission * share);
+            add(&mut light, deep, carry * surface.emission * share);
         }
         if depth == bounces {
             break;
+        }
+        if !known {
+            color *= surface.look();
+            if surface.roughness >= MIRROR || surface.metallic.max(surface.transmission) < 0.5 {
+                normal = surface.normal;
+                known = true;
+            }
         }
         let shader = Shader::new(&surface, -ray.dir);
         let away = surface.flat * step(surface.at);
@@ -194,19 +310,17 @@ fn path(stage: &Stage, mut ray: Ray, bounces: u32, s: &mut Sampler) -> [f32; 4] 
         if let Some(a) = stage.lights.aim(outside, pick, aim) {
             let (f, pdf) = shader.look(a.dir);
             if f != Vec3::ZERO {
-                let l = match a.light {
-                    Glow::Light(l) => l,
-                    Glow::Face { tri, u, v } => stage.glow(tri, u, v),
-                };
                 let ray = Ray {
                     from: outside,
                     dir: a.dir,
                 };
-                let seen = clear(stage, &ray, a.far * 0.9999 - step(outside));
-                if seen > 0.0 {
+                let seen = clear(stage, &ray, a.far * 0.9999 - step(outside), &within);
+                if seen != Vec3::ZERO {
+                    let l = glow(stage, a.light);
                     add(
                         &mut light,
-                        carry * f * l * (seen * balance(a.pdf, pdf) / a.pdf),
+                        deep,
+                        carry * f * l * seen * (balance(a.pdf, pdf) / a.pdf),
                     );
                 }
             }
@@ -217,21 +331,55 @@ fn path(stage: &Stage, mut ray: Ray, bounces: u32, s: &mut Sampler) -> [f32; 4] 
         carry *= b.weight;
         chance = (b.pdf > 0.0).then_some(b.pdf);
         let inwards = b.dir.dot(surface.flat) < 0.0;
+        if inwards {
+            if let Some(i) = stage.inside(hit.tri) {
+                within.cross(i, surface.front);
+            }
+        }
         ray = Ray {
             from: if inwards { surface.at - away } else { outside },
             dir: b.dir,
         };
-        if depth >= 3 {
-            // Dim paths end by chance, and those that go on make up for them.
-            let keep = carry.max_element().clamp(0.02, 0.98);
-            if s.one() >= keep {
-                break;
-            }
-            carry /= keep;
+        if depth >= 3 && !goes_on(&mut carry, s) {
+            break;
         }
         depth += 1;
     }
-    [light.x, light.y, light.z, cover]
+    Seen {
+        light,
+        cover,
+        color,
+        normal,
+    }
+}
+
+fn add(light: &mut Vec3, deep: bool, more: Vec3) {
+    if !more.is_finite() {
+        return;
+    }
+    let top = more.max_element();
+    *light += if deep && top > INDIRECT_LIMIT {
+        more * (INDIRECT_LIMIT / top)
+    } else {
+        more
+    };
+}
+
+/// Dim paths end by chance, and those that go on make up for them.
+fn goes_on(carry: &mut Vec3, s: &mut Sampler) -> bool {
+    let keep = carry.max_element().clamp(0.02, 0.98);
+    if s.one() >= keep {
+        return false;
+    }
+    *carry /= keep;
+    true
+}
+
+fn glow(stage: &Stage, l: Glow) -> Vec3 {
+    match l {
+        Glow::Light(l) => l,
+        Glow::Face { tri, u, v } => stage.glow(tri, u, v),
+    }
 }
 
 /// The share of the light for a choice with chance `a` that could have been made with `b` too.
@@ -246,15 +394,35 @@ fn step(p: Vec3) -> f32 {
 }
 
 /// How much light gets from one end of a ray to the other.
-fn clear(stage: &Stage, ray: &Ray, far: f32) -> f32 {
+fn clear(stage: &Stage, ray: &Ray, far: f32, within: &Within) -> Vec3 {
     let mut left = 1.0;
+    // What insides take. Every edge on the way adds or takes back what lies beyond it, so the
+    // order they are found in does not matter. Light from without end starts outside of all.
+    let endless = far > 1e9;
+    let mut taken = Vec3::ZERO;
+    if !endless {
+        let i = within.now(stage);
+        taken = (i.absorb + i.cloud) * far;
+    }
     stage.bvh.every(ray, far, |h| {
-        left *= if stage.is_opaque(h.tri) {
-            0.0
+        if stage.is_veil(h.tri) {
+            if let Some(i) = stage.insides[stage.faces[h.tri as usize].material as usize] {
+                let rest = if endless { -h.t } else { far - h.t };
+                let side = if stage.enters(&h, ray.dir) { 1.0 } else { -1.0 };
+                taken += (i.absorb + i.cloud) * (rest * side);
+            }
         } else {
-            1.0 - stage.cover(&h)
-        };
+            left *= if stage.is_opaque(h.tri) {
+                0.0
+            } else {
+                1.0 - stage.cover(&h)
+            };
+        }
         left > 0.0
     });
-    left
+    if taken == Vec3::ZERO {
+        Vec3::splat(left)
+    } else {
+        fade(taken.max(Vec3::ZERO), 1.0) * left
+    }
 }

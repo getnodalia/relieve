@@ -41,6 +41,8 @@ struct Skin {
     base: vec4f,       // w: alpha
     emission: vec4f,   // w: 1 for a mask, 2 for a blend
     rough: vec4f,      // roughness, metal, reflectance head on, strength of the normals
+    coat: vec4f,       // how much varnish, and its roughness
+    sheen: vec4f,      // w: roughness
     has: vec4f,        // which pictures there are
     turn: array<vec4f, 4>, // a 2x2 for each picture
     move_: array<vec4f, 4>,
@@ -157,10 +159,40 @@ fn world_around(n: vec3f) -> vec3f {
     return mix(under, over, 0.5 + 0.5 * n.z);
 }
 
+// How much of a lamp's light the fibres of cloth send back, for a sheen of white. As the render.
+fn fuzz(rough: f32, nl: f32, nv: f32, nh: f32) -> f32 {
+    let a = max(rough * rough, 0.005);
+    let spread = (2.0 + 1.0 / a) * pow(max(1.0 - nh * nh, 0.0), 0.5 / a) / (2.0 * PI);
+    return spread / (4.0 * (nl + nv - nl * nv));
+}
+
+// The same for light from everywhere: a fit of its integral, within 0.11 of it.
+fn fuzz_all(rough: f32, nv: f32) -> f32 {
+    let r = max(rough, 0.15);
+    let k = 0.514 - 1.194 * r + (2.717 * r - 3.098 - 0.7 / (r + 0.1)) * nv
+        + (0.181 * r - 0.305) * nv * nv;
+    return min(exp(k), 1.0);
+}
+
+// Karis' fit of what a surface that shines reflects of a world of one colour.
+fn shine_all(rough: f32, nv: f32) -> vec2f {
+    let r = rough * vec4f(-1.0, -0.0275, -0.572, 0.022) + vec4f(1.0, 0.0425, 1.04, -0.04);
+    let a004 = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y;
+    return vec2f(-1.04, 1.04) * a004 + r.zw;
+}
+
+// Spread and shadowing of a rough surface under a lamp.
+fn gloss(a2: f32, nl: f32, nv: f32, nh: f32) -> f32 {
+    let q = nh * nh * (a2 - 1.0) + 1.0;
+    let hide = 0.5 / max(mix(2.0 * nl * nv, nl + nv, sqrt(a2)), 1e-4);
+    return a2 / (PI * q * q) * hide;
+}
+
 @fragment
 fn material(p: Point) -> @location(0) vec4f {
     let v = towards_eye(p.world);
     var n = seen(p, v);
+    let coat_n = n;
     var base = m.base;
     if m.has.x > 0.5 {
         base *= textureSample(base_t, base_s, placed(p.uv, 0));
@@ -202,7 +234,13 @@ fn material(p: Point) -> @location(0) vec4f {
     let head_on = mix(vec3f(m.rough.z), base.rgb, metal);
     let matte = base.rgb * (1.0 - metal);
     let nv = max(dot(n, v), 1e-3);
-    var light = glow;
+    let has_coat = m.coat.x > 0.0;
+    let has_sheen = max(m.sheen.r, max(m.sheen.g, m.sheen.b)) > 0.0;
+    let ca = max(m.coat.y * m.coat.y, 0.002);
+    let cv = max(dot(coat_n, v), 1e-3);
+    let under = 1.0 - max(m.sheen.r, max(m.sheen.g, m.sheen.b)) * fuzz_all(m.sheen.w, nv);
+    let through = 1.0 - m.coat.x * (0.04 + 0.96 * pow(1.0 - cv, 5.0));
+    var light = glow * through;
     for (var i = 0; i < i32(f.size.w); i++) {
         let s = f.lamps[i];
         var l = -s.ahead.xyz;
@@ -224,28 +262,41 @@ fn material(p: Point) -> @location(0) vec4f {
             power /= d2 + s.ahead.w * 0.5;
             wide = s.ahead.w / d2;
         }
+        let h = normalize(l + v);
+        let cl = dot(coat_n, l);
+        if has_coat && cl > 0.0 {
+            let ch = max(dot(coat_n, h), 0.0);
+            let edge = m.coat.x * (0.04 + 0.96 * pow(1.0 - max(dot(v, h), 0.0), 5.0));
+            light += power * cl * edge * gloss(min(ca * ca + wide * 0.08, 1.0), cl, cv, ch);
+        }
         let nl = dot(n, l);
         if nl <= 0.0 {
             continue;
         }
         // A large lamp makes a large shine: as if the surface were rougher, and as bright in all.
         let a2 = min(a * a + wide * 0.08, 1.0);
-        let h = normalize(l + v);
         let nh = max(dot(n, h), 0.0);
-        let q = nh * nh * (a2 - 1.0) + 1.0;
-        let spread = a2 / (PI * q * q);
-        let k = sqrt(a2);
-        let hide = 0.5 / max(mix(2.0 * nl * nv, nl + nv, k), 1e-4);
         let edge = head_on + (1.0 - head_on) * pow(1.0 - max(dot(v, h), 0.0), 5.0);
-        light += power * nl * (matte / PI * (1.0 - edge) + spread * hide * edge);
+        var body = matte / PI * (1.0 - edge) + gloss(a2, nl, nv, nh) * edge;
+        if has_sheen {
+            body = body * under + m.sheen.rgb * fuzz(m.sheen.w, nl, nv, nh);
+        }
+        light += power * nl * body * through;
     }
-    // What the world gives. The part that shines follows Karis' fit of its reflectance.
-    let r = rough * vec4f(-1.0, -0.0275, -0.572, 0.022) + vec4f(1.0, 0.0425, 1.04, -0.04);
-    let a004 = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y;
-    let ab = vec2f(-1.04, 1.04) * a004 + r.zw;
+    // What the world gives.
+    let ab = shine_all(rough, nv);
     let shine = head_on * ab.x + ab.y;
     let mirror = mix(world_light(reflect(-v, n), 0.05 + rough), world_around(n), a);
-    light += world_around(n) * matte * (1.0 - shine) + mirror * shine;
+    var body = world_around(n) * matte * (1.0 - shine) + mirror * shine;
+    if has_sheen {
+        body = body * under + world_around(n) * m.sheen.rgb * fuzz_all(m.sheen.w, nv);
+    }
+    light += body * through;
+    if has_coat {
+        let c = shine_all(m.coat.y, cv);
+        let seen_in = mix(world_light(reflect(-v, coat_n), 0.05 + m.coat.y), world_around(coat_n), ca);
+        light += m.coat.x * seen_in * (0.04 * c.x + c.y);
+    }
     let alpha = select(1.0, base.a, m.emission.w > 1.5);
     return vec4f(tone(light), alpha);
 }
