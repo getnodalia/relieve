@@ -135,10 +135,7 @@ impl App {
             links: &links,
             footer: "MIT OR Apache-2.0",
         };
-        let logo = self.logo(ui.ctx());
-        let page = about::page(ui, look, &info, |ui, r| {
-            draw_logo(ui.painter(), r, logo.as_ref())
-        });
+        let page = about::page(ui, look, &info, |ui, r| draw_logo(ui.painter(), r));
         if let Some(l) = page.picked.and_then(|i| links.get(i)) {
             ui.ctx().open_url(egui::OpenUrl::new_tab(l.url));
         }

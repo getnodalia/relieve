@@ -23,7 +23,7 @@ use crate::view::{gesture_of, Shade, ViewState};
 use crate::widgets as w;
 use egui::{
     pos2, vec2, Align, Align2, Color32, CornerRadius, Event, Key, Layout, Margin, Modifiers, Rect,
-    RichText, Sense, TextureHandle, Ui, UiBuilder,
+    RichText, Sense, Ui, UiBuilder,
 };
 use nodalia_theme::creator::{self as cr, layout::GAP, Look};
 use nodalia_theme::engineering::preferences;
@@ -152,7 +152,6 @@ pub struct App {
     pending: Option<(&'static str, Value)>,
     toasts: Vec<Toast>,
     leaving: bool,
-    logo: Option<TextureHandle>,
     rescue: Rescue,
     side: f32,
     tree: f32,
@@ -178,9 +177,10 @@ pub fn dress(ctx: &egui::Context, s: &Settings) {
     ctx.set_zoom_factor(s.zoom);
 }
 
-/// The logo, or a mark while there is none.
-pub fn draw_logo(p: &egui::Painter, r: Rect, logo: Option<&TextureHandle>) {
-    if let Some(t) = logo {
+/// The app icon, made at the size it is shown so its small drawing stays sharp.
+pub fn draw_logo(p: &egui::Painter, r: Rect) {
+    use nodalia_app_icon::{apps::RELIEVE, texture, Style};
+    if let Some(t) = texture(p.ctx(), &RELIEVE, Style::Face, r.width()) {
         let full = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
         p.image(t.id(), r, full, Color32::WHITE);
     }
@@ -238,7 +238,6 @@ impl App {
             pending: None,
             toasts: Vec::new(),
             leaving: false,
-            logo: None,
             rescue: Rescue::new(folder.as_deref()),
             side: 292.0,
             tree: 300.0,
@@ -263,17 +262,6 @@ impl App {
             None => {}
         }
         app
-    }
-
-    pub fn logo(&mut self, ctx: &egui::Context) -> Option<TextureHandle> {
-        if self.logo.is_none() {
-            let (rgba, size) = crate::assets::icon()?;
-            let img = egui::ColorImage::from_rgba_unmultiplied(size, &rgba);
-            let how =
-                egui::TextureOptions::LINEAR.with_mipmap_mode(Some(egui::TextureFilter::Linear));
-            self.logo = Some(ctx.load_texture("logo", img, how));
-        }
-        self.logo.clone()
     }
 
     /// The name of the document.
@@ -1204,7 +1192,6 @@ impl App {
                 _ => room.max.x -= chrome::CONTROLS_WIDTH + GAP,
             }
         }
-        let logo = self.logo(ui.ctx());
         let mut left = ui.new_child(
             UiBuilder::new()
                 .max_rect(room)
@@ -1216,11 +1203,9 @@ impl App {
             self.at_home = true;
         }
         left.add_space(6.0);
-        if logo.is_some() {
-            let (r, _) = left.allocate_exact_size(vec2(22.0, 22.0), Sense::hover());
-            draw_logo(left.painter(), r, logo.as_ref());
-            left.add_space(4.0);
-        }
+        let (r, _) = left.allocate_exact_size(vec2(22.0, 22.0), Sense::hover());
+        draw_logo(left.painter(), r);
+        left.add_space(4.0);
         let name = if self.at_home {
             "Relieve".to_owned()
         } else {

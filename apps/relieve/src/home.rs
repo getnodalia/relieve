@@ -42,8 +42,7 @@ impl App {
             learn: None,
             links: &links,
         };
-        let logo = self.logo(ui.ctx());
-        let mark = |p: &egui::Painter, r: Rect| crate::app::draw_logo(p, r, logo.as_ref());
+        let mark = crate::app::draw_logo;
         let mut start = None;
         let mut picked = None;
         let pick = home::view(ui, look, rect, "Relieve", &mark, &rail, |ui| {

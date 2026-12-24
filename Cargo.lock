@@ -1725,6 +1725,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "nodalia-app-icon"
+version = "0.1.0-alpha.1"
+source = "git+https://github.com/getnodalia/nodalia-design?rev=39bd314b7a2cb09b6634251e7f200e9ddbad7ec3#39bd314b7a2cb09b6634251e7f200e9ddbad7ec3"
+dependencies = [
+ "egui",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "png",
+ "windows-sys 0.59.0",
+]
+
+[[package]]
 name = "nodalia-global-menu"
 version = "0.1.0-alpha.1"
 source = "git+https://github.com/getnodalia/nodalia-design?rev=fa9f561bd22930a4f75dad023234125e4f8192ae#fa9f561bd22930a4f75dad023234125e4f8192ae"
@@ -2516,6 +2529,7 @@ dependencies = [
  "getrandom 0.3.4",
  "glam",
  "image",
+ "nodalia-app-icon",
  "nodalia-global-menu",
  "nodalia-open",
  "nodalia-splash",

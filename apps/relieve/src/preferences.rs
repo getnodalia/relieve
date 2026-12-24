@@ -3,7 +3,7 @@
 
 use crate::app::App;
 use crate::chrome;
-use crate::i18n::{tr, trf};
+use crate::i18n::{is_spanish, tr, trf};
 use crate::pictures as pic;
 use crate::settings::{Backdrop, Drag, Settings, Theme};
 use crate::theme;
@@ -169,6 +169,16 @@ fn looks(ui: &mut Ui, cx: &Cx, s: &mut Settings) {
         if let Some(i) = cx.cards(ui, &tr("Movement"), &hint, &cards, usize::from(s.still)) {
             s.still = i == 1;
         }
+    });
+    let language = if is_spanish() { "es" } else { "en" };
+    let title = nodalia_app_icon::texts(language).title;
+    cx.block(ui, title, |ui| {
+        let ink = nodalia_theme::for_egui::color(cx.look().palette.text_primary);
+        let font = nodalia_theme::engineering::panel_title();
+        ui.add_space(18.0);
+        ui.label(egui::RichText::new(title).font(font).color(ink));
+        ui.add_space(6.0);
+        nodalia_app_icon::preferences(ui, language);
     });
 }
 
