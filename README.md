@@ -41,12 +41,24 @@ no account and no cloud. It is at an early stage: see [what is missing](#not-yet
 - **Solids** joined, cut and crossed with each other, at once or as a modifier.
 - **Materials and light.** Physically based materials with picture textures, varnish, the sheen of
   cloth, tinted glass and smoke, unwrapping by seams or charts, box, plane or sphere, a texture map
-  edited by hand, lights, cameras and a sky, which can be an HDR or EXR picture of a real place.
+  edited by hand, with points that hold still while the rest follows, lights, cameras
+  and a sky, which can be an HDR or EXR picture of a real place.
+- **Nodes.** Materials that make their own patterns out of nineteen kinds of nodes, with a picture
+  of what each one gives, and twelve ready to use: wood, marble, bricks, rust, leather and more.
+  Files for other programs get pictures of what the nodes make.
+- **Sculpting.** Eight brushes that follow the surface (draw, clay, inflate, smooth, flatten, pinch,
+  crease and grab), mirrored on the sides you choose, and any mesh made again with even faces to
+  sculpt on.
+- **Light meshes that look fine.** Shade, light and the detail of a finer mesh become pictures on a
+  light one, for games, the web and anything else that reads glTF.
 - **Real sizes.** Scenes in millimetres, centimetres, metres, inches or feet, a ruler in the view,
   and the area, volume, lengths and angles of what is selected.
 - **Views.** A GPU view (solid, material preview) and a path tracer on the CPU for the rendered view
   and for stills in PNG or EXR, which are cleaned of noise.
 - **Files.** Its own `.relieve`; reads and writes glTF, GLB, OBJ, STL and PLY.
+- **To Orbe.** File, Send to Orbe writes the model into the `assets` folder of a project of
+  [Orbe](https://github.com/getnodalia/orbe), Nodalia's game engine, which imports it by itself.
+  Sending again updates it.
 - **From a script.** Every action is a command with an id, which the window, the command line and
   the control channel all run.
 
@@ -56,9 +68,13 @@ no account and no cloud. It is at an early stage: see [what is missing](#not-yet
 |---|---|
 | ![Relieve in the light theme with a bowl unwrapped into two pieces on the left and its mesh on the right](docs/images/relieve-textures-light.png) | ![A green bottle, a blue jar and a clay bowl on a wooden board, in soft light](docs/images/relieve-render-vases.png) |
 
+![Relieve in the dark theme: a marble vase, a red jar and a copper bowl on a round wooden board, and below them the nodes that make the wood](docs/images/relieve-nodes-dark.png)
+
+![Relieve in the light theme: a pumpkin being sculpted, with the brushes on the left and the round brush lying on its skin](docs/images/relieve-sculpt-light.png)
+
 ## Not yet
 
-Sculpting, rigging and animation, node editors, simulations, USD and FBX. See
+Rigging and animation, simulations, USD and FBX. See
 [`ROADMAP.md`](ROADMAP.md) and the [parity matrix](docs/parity.md).
 
 ## Download

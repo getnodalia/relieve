@@ -1,14 +1,23 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The commands.
 
+mod bake;
 mod file;
 mod look;
 mod map;
 mod modifiers;
+mod nodes;
 mod object;
+mod orbe;
 mod parts;
+mod sculpt;
 mod select;
 mod transform;
+
+pub(crate) use bake::prepare;
+pub use file::write_out;
+pub use orbe::{is_orbe_project, send_to_orbe, Sent};
+pub(crate) use sculpt::Live;
 
 use crate::params::Params;
 use crate::{Done, Session};
@@ -136,15 +145,18 @@ const fn pick(
     c
 }
 
-const LISTS: [&[Command]; 8] = [
+const LISTS: [&[Command]; 11] = [
     file::LIST,
     select::LIST,
     transform::LIST,
     object::LIST,
+    bake::LIST,
     modifiers::LIST,
     parts::LIST,
+    sculpt::LIST,
     map::LIST,
     look::LIST,
+    nodes::LIST,
 ];
 
 /// Every command.

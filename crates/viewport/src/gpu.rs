@@ -2,6 +2,7 @@
 //! What does not change from one picture to the next: the shader and how it is run.
 
 use bytemuck::{Pod, Zeroable};
+use relieve_scene::nodes::{op, MAX_PICTURES};
 use wgpu::{
     BindGroupLayout, BindingType, BlendState, BufferBindingType, ColorTargetState, CompareFunction,
     PrimitiveTopology, ShaderStages, TextureFormat, VertexAttribute, VertexBufferLayout,
@@ -55,6 +56,8 @@ pub(crate) struct Thing {
     pub place: [F4; 4],
     pub normal: [F4; 4],
     pub tint: F4,
+    pub low: F4,
+    pub share: F4,
 }
 
 #[repr(C)]
@@ -66,12 +69,14 @@ pub(crate) struct Skin {
     pub coat: F4,
     pub sheen: F4,
     pub has: F4,
-    pub turn: [F4; 4],
-    pub shift: [F4; 4],
+    pub turn: [F4; 5],
+    pub shift: [F4; 5],
+    pub deep: F4,
+    pub more: F4,
 }
 
 #[repr(C)]
-#[derive(Clone, Copy, Pod, Zeroable)]
+#[derive(Clone, Copy, PartialEq, Pod, Zeroable)]
 pub(crate) struct Vertex {
     pub at: [f32; 3],
     pub normal: [f32; 3],
@@ -84,10 +89,14 @@ pub(crate) struct Gpu {
     pub frame: BindGroupLayout,
     pub thing: BindGroupLayout,
     pub skin: BindGroupLayout,
+    /// None where the GPU cannot work nodes out.
+    pub nodes: Option<BindGroupLayout>,
     pub chosen: BindGroupLayout,
     pub clay: wgpu::RenderPipeline,
-    pub material: wgpu::RenderPipeline,
-    pub glass: [wgpu::RenderPipeline; 2],
+    /// Without nodes, and with them.
+    pub material: [wgpu::RenderPipeline; 2],
+    /// The far side and the near one, without nodes and with them.
+    pub glass: [[wgpu::RenderPipeline; 2]; 2],
     pub flat: wgpu::RenderPipeline,
     pub ink: wgpu::RenderPipeline,
     /// Over everything.
@@ -97,6 +106,15 @@ pub(crate) struct Gpu {
     pub sky: wgpu::RenderPipeline,
     pub mask: wgpu::RenderPipeline,
     pub outline: wgpu::RenderPipeline,
+}
+
+/// The shader, with the names of the steps of nodes.
+fn source() -> String {
+    let mut s = String::from(include_str!("shader.wgsl"));
+    for (name, n) in op::ALL {
+        s += &format!("const OP_{name} = {n}u;\n");
+    }
+    s + include_str!("nodes.wgsl")
 }
 
 fn attributes(list: &[(VertexFormat, u64)]) -> Vec<VertexAttribute> {
@@ -128,7 +146,7 @@ impl Gpu {
     pub fn new(device: wgpu::Device, queue: wgpu::Queue) -> Gpu {
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("viewport"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("shader.wgsl").into()),
+            source: wgpu::ShaderSource::Wgsl(source().into()),
         });
         let uniform = |binding, dynamic| wgpu::BindGroupLayoutEntry {
             binding,
@@ -172,11 +190,28 @@ impl Gpu {
         );
         let thing = group("thing", &[uniform(0, true)]);
         let mut entries = vec![uniform(0, false)];
-        for i in 0..4 {
+        for i in 0..5 {
             entries.push(texture(1 + i * 2, true));
             entries.push(sampler(2 + i * 2));
         }
         let skin = group("skin", &entries);
+        let mut entries = vec![wgpu::BindGroupLayoutEntry {
+            binding: 0,
+            visibility: ShaderStages::FRAGMENT,
+            ty: BindingType::Buffer {
+                ty: BufferBindingType::Storage { read_only: true },
+                has_dynamic_offset: false,
+                min_binding_size: None,
+            },
+            count: None,
+        }];
+        let many = MAX_PICTURES as u32;
+        entries.extend((0..many).map(|i| texture(1 + i, true)));
+        entries.extend((0..many).map(|i| sampler(1 + many + i)));
+        // The steps of nodes are read from a storage buffer, which the oldest GPUs that wgpu runs
+        // on do not have. There, materials made with nodes are drawn by their plain numbers.
+        let worked = device.limits().max_storage_buffers_per_shader_stage > 0;
+        let nodes = worked.then(|| group("nodes", &entries));
         let chosen = group("chosen", &[texture(0, false)]);
 
         let full = attributes(&[
@@ -257,6 +292,12 @@ impl Gpu {
             })
         };
         let (f, t, s) = (Some(&frame), Some(&thing), Some(&skin));
+        let plain: (&str, &[_]) = ("material", &[f, t, s]);
+        let with_nodes = [f, t, s, nodes.as_ref()];
+        let looks: [(&str, &[_]); 2] = match nodes {
+            Some(_) => [plain, ("material_nodes", &with_nodes)],
+            None => [plain, plain],
+        };
         // Nearer is greater.
         let (solid, over) = (
             Some((true, CompareFunction::GreaterEqual)),
@@ -279,20 +320,24 @@ impl Gpu {
             buffer: Some(vertices.clone()),
             ..base("clay", "surface", "clay")
         });
-        let material = make(Kind {
-            groups: &[f, t, s],
-            buffer: Some(vertices.clone()),
-            ..base("material", "surface", "material")
+        let material = looks.map(|(name, groups)| {
+            make(Kind {
+                groups,
+                buffer: Some(vertices.clone()),
+                ..base("material", "surface", name)
+            })
         });
         // The far side of a thing first, so that its near side lies over it.
-        let glass = [wgpu::Face::Front, wgpu::Face::Back].map(|side| {
-            make(Kind {
-                groups: &[f, t, s],
-                buffer: Some(vertices.clone()),
-                blend: true,
-                cull: Some(side),
-                depth: over,
-                ..base("glass", "surface", "material")
+        let glass = looks.map(|(name, groups)| {
+            [wgpu::Face::Front, wgpu::Face::Back].map(|side| {
+                make(Kind {
+                    groups,
+                    buffer: Some(vertices.clone()),
+                    blend: true,
+                    cull: Some(side),
+                    depth: over,
+                    ..base("glass", "surface", name)
+                })
             })
         });
         let flat = make(Kind {
@@ -357,6 +402,7 @@ impl Gpu {
             frame,
             thing,
             skin,
+            nodes,
             chosen,
             device,
             queue,

@@ -9,6 +9,12 @@ use relieve_engine::commands;
 /// What only the window can do: id, name, menu and keys.
 pub const OWN: &[(&str, &str, &str, &str)] = &[
     ("ui.saveAs", "Save as…", "File", "Ctrl+Shift+S"),
+    (
+        "ui.sendToOrbeElsewhere",
+        "Send to another Orbe project…",
+        "File",
+        "",
+    ),
     ("ui.home", "Home", "File", ""),
     ("view.frame", "Frame selected", "View", "Period"),
     ("view.all", "Frame all", "View", "Home"),
@@ -35,11 +41,12 @@ pub const OWN: &[(&str, &str, &str, &str)] = &[
 
 /// Commands with a word said: id, the command it stands for, and label. Each comes in the menus
 /// after the command that goes with it.
-pub const SAID: [(&str, &str, &str); 5] = [
+pub const SAID: [(&str, &str, &str); 6] = [
     ("ui.unite", "object.boolean", "Unite"),
     ("ui.subtract", "object.boolean", "Subtract"),
     ("ui.intersect", "object.boolean", "Intersect"),
     ("ui.clearSeam", "uv.markSeam", "Clear seam"),
+    ("ui.clearPin", "uv.pin", "Unpin in the map"),
     ("ui.shadeFlat", "object.shade", "Shade flat"),
 ];
 
@@ -90,7 +97,7 @@ pub struct Item {
 }
 
 /// Where a group begins inside its menu.
-const APART: [&str; 16] = [
+const APART: [&str; 17] = [
     "file.save",
     "file.import",
     "ui.home",
@@ -104,6 +111,7 @@ const APART: [&str; 16] = [
     "mesh.duplicate",
     "mesh.smooth",
     "uv.markSeam",
+    "uv.relax",
     "view.camera",
     "view.wire",
     "view.through",
@@ -302,7 +310,20 @@ mod tests {
 
     #[test]
     fn icons_exist() {
-        for (_, _, icon) in SHAPES.iter().chain(&LIGHTS) {
+        for source in [
+            include_str!("app.rs"),
+            include_str!("brush.rs"),
+            include_str!("map.rs"),
+            include_str!("node_page.rs"),
+            include_str!("properties.rs"),
+        ] {
+            for name in source.split("w::tool(ui, look, \"").skip(1) {
+                let name = name.split('"').next().unwrap_or("");
+                assert!(nodalia_theme::icons::get(name).is_some(), "{name}");
+            }
+        }
+        let brushes = crate::brush::BRUSHES.iter().map(|b| b.2);
+        for icon in SHAPES.iter().chain(&LIGHTS).map(|s| s.2).chain(brushes) {
             assert!(nodalia_theme::icons::get(icon).is_some(), "{icon}");
         }
     }

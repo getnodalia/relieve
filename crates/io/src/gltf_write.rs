@@ -433,6 +433,14 @@ pub(crate) fn write(
             n["children"] = json!(c);
         }
     }
+    // Says where it came from, for the apps of Nodalia; others pass it by.
+    for i in &roots {
+        if let Some(n) = nodes.get_mut(*i) {
+            n["extras"] = json!({ "nodalia": {
+                "source_app": "relieve", "source_version": env!("CARGO_PKG_VERSION")
+            } });
+        }
+    }
     let mut root = json!({
         "asset": { "version": "2.0", "generator": concat!("Relieve ", env!("CARGO_PKG_VERSION")) },
         "scene": 0, "scenes": [{ "nodes": roots }], "nodes": nodes

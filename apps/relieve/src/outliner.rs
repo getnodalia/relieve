@@ -273,7 +273,7 @@ impl App {
     /// What can be added, for popups.
     pub fn add_menu(&mut self, ui: &mut Ui, look: &Look) {
         ui.spacing_mut().item_spacing.y = 0.0;
-        ui.set_min_width(200.0);
+        ui.set_width(210.0);
         for it in crate::menu::items("Add") {
             if it.apart {
                 w::menu_line(ui, look);
@@ -288,7 +288,7 @@ impl App {
     /// What can be done to the selection.
     pub fn object_menu(&mut self, ui: &mut Ui, look: &Look) {
         ui.spacing_mut().item_spacing.y = 0.0;
-        ui.set_min_width(230.0);
+        ui.set_width(260.0);
         let groups: [&[&'static str]; 5] = [
             &["object.duplicate", "object.join", "object.hide"],
             &["ui.unite", "ui.subtract", "ui.intersect"],

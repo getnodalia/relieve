@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Draws a scene into a texture that a window can show.
 
+use crate::code::Code;
 use crate::eye::View;
 use crate::gpu::{Frame, Gpu, Lamp, Skin, Thing, Vertex, COLOR, DEPTH, LAMPS, MASK, SAMPLES};
 use crate::marks::{Capsule, Marks};
@@ -8,7 +9,8 @@ use crate::pictures::Pictures;
 use crate::sky::Sky;
 use bytemuck::Zeroable;
 use glam::{Mat4, Vec2, Vec3};
-use relieve_mesh::{Mesh, SelectMode, Selection, Topology};
+use relieve_mesh::{Fans, Mesh, SelectMode, Selection, Topology};
+use relieve_scene::nodes::{Shown, MAX_PICTURES};
 use relieve_scene::{
     AlphaMode, Evaluator, LightKind, Material, MaterialId, ObjectId, ObjectKind, Scene, Texture,
     ToneMap, WorldKind, Wrap,
@@ -94,12 +96,17 @@ pub struct Order<'a> {
 struct Solid {
     mesh: Arc<Mesh>,
     angle: f32,
+    /// Its lowest corner, and one over its size.
+    low: Vec3,
+    share: Vec3,
     vertices: Buffer,
     indices: Buffer,
     /// Where the triangles of each material slot are.
     slots: Vec<(u16, std::ops::Range<u32>)>,
     /// Its edges, when they are drawn.
     wire: Option<(Buffer, u32)>,
+    /// Once its vertices have moved.
+    live: Option<Live>,
 }
 
 struct Overlay {
@@ -113,8 +120,10 @@ struct Overlay {
 
 struct Dress {
     of: Material,
-    pictures: [bool; 4],
+    /// Which pictures were there when it was made, those of its nodes last.
+    pictures: Vec<bool>,
     group: wgpu::BindGroup,
+    nodes: Option<wgpu::BindGroup>,
 }
 
 struct Target {
@@ -170,21 +179,85 @@ fn draw_ink(pass: &mut wgpu::RenderPass<'_>, ink: &(Buffer, u32)) {
     pass.draw(0..4, 0..ink.1);
 }
 
+/// What a mesh is drawn with, kept here too while only its vertices move.
+struct Live {
+    vertices: Vec<Vertex>,
+    /// The faces around each vertex, and only the smooth ones.
+    around: Fans,
+    smooth: Fans,
+}
+
+fn vertices_of(mesh: &Mesh, angle: f32) -> Vec<Vertex> {
+    let normals = mesh.corner_normals(angle.to_radians());
+    let uvs = mesh.uvs();
+    let p = mesh.positions();
+    let corners = mesh.corners().iter().enumerate();
+    corners
+        .map(|(i, v)| Vertex {
+            at: p[*v as usize].to_array(),
+            normal: normals.get(i).copied().unwrap_or_default().to_array(),
+            uv: uvs.get(i).copied().unwrap_or_default().to_array(),
+        })
+        .collect()
+}
+
+/// The lowest corner, and one over the size.
+fn box_of(mesh: &Mesh) -> (Vec3, Vec3) {
+    let (low, high) = mesh.bounds().unwrap_or_default();
+    let one = |s: f32| if s > 0.0 { 1.0 / s } else { 0.0 };
+    let size = high - low;
+    (low, Vec3::new(one(size.x), one(size.y), one(size.z)))
+}
+
+impl Live {
+    fn new(mesh: &Mesh, angle: f32) -> Live {
+        Live {
+            vertices: vertices_of(mesh, angle),
+            around: Fans::new(mesh, |_| true),
+            smooth: Fans::new(mesh, |f| mesh.is_smooth(f)),
+        }
+    }
+
+    /// Takes up what moved, and says which runs of vertices are not as they were.
+    fn follow(&mut self, old: &Mesh, new: &Mesh, angle: f32) -> Vec<std::ops::Range<usize>> {
+        // The normals change as far as the faces next to those that move.
+        let mut near = vec![false; new.vertex_count()];
+        for (v, (a, b)) in old.positions().iter().zip(new.positions()).enumerate() {
+            if a != b {
+                for f in self.around.of(v as u32) {
+                    for w in new.face(*f as usize) {
+                        near[*w as usize] = true;
+                    }
+                }
+            }
+        }
+        let mut normals = Vec::new();
+        let mut runs: Vec<std::ops::Range<usize>> = Vec::new();
+        for f in 0..new.face_count() {
+            if !new.face(f).iter().any(|v| near[*v as usize]) {
+                continue;
+            }
+            normals.clear();
+            new.normals_of(&self.smooth, angle.to_radians(), f, &mut normals);
+            let run = new.range(f);
+            let own = self.vertices.get_mut(run.clone()).unwrap_or_default();
+            for ((v, i), n) in own.iter_mut().zip(new.face(f)).zip(&normals) {
+                v.at = new.positions()[*i as usize].to_array();
+                v.normal = n.to_array();
+            }
+            // Few writes are better than exact ones.
+            match runs.last_mut() {
+                Some(r) if run.start - r.end < 512 => r.end = run.end,
+                _ => runs.push(run),
+            }
+        }
+        runs
+    }
+}
+
 impl Solid {
     fn new(gpu: &Gpu, mesh: &Arc<Mesh>, angle: f32) -> Solid {
-        let normals = mesh.corner_normals(angle.to_radians());
-        let uvs = mesh.uvs();
-        let p = mesh.positions();
-        let vertices: Vec<Vertex> = mesh
-            .corners()
-            .iter()
-            .enumerate()
-            .map(|(i, v)| Vertex {
-                at: p[*v as usize].to_array(),
-                normal: normals.get(i).copied().unwrap_or_default().to_array(),
-                uv: uvs.get(i).copied().unwrap_or_default().to_array(),
-            })
-            .collect();
+        let vertices = vertices_of(mesh, angle);
         let mut by_slot: std::collections::BTreeMap<u16, Vec<u32>> = Default::default();
         for f in 0..mesh.face_count() {
             let first = mesh.range(f).start as u32;
@@ -198,14 +271,50 @@ impl Solid {
             indices.extend(list);
             slots.push((slot, from..indices.len() as u32));
         }
+        let (low, share) = box_of(mesh);
         Solid {
             mesh: mesh.clone(),
             angle,
-            vertices: buffer(gpu, bytemuck::cast_slice(&vertices), BufferUsages::VERTEX),
+            low,
+            share,
+            vertices: buffer(
+                gpu,
+                bytemuck::cast_slice(&vertices),
+                BufferUsages::VERTEX | BufferUsages::COPY_DST,
+            ),
             indices: buffer(gpu, bytemuck::cast_slice(&indices), BufferUsages::INDEX),
             slots,
             wire: None,
+            live: None,
         }
+    }
+
+    /// Becomes `mesh`, if only its vertices moved: with a brush this happens at every frame, and
+    /// making everything again would take most of it.
+    fn follow(&mut self, gpu: &Gpu, mesh: &Arc<Mesh>, angle: f32) -> bool {
+        if self.angle != angle || !self.mesh.same_but_moved(mesh) {
+            return false;
+        }
+        let runs = match &mut self.live {
+            Some(l) => l.follow(&self.mesh, mesh, angle),
+            none => {
+                let n = mesh.corners().len();
+                *none = Some(Live::new(mesh, angle));
+                std::iter::once(0..n).collect()
+            }
+        };
+        for r in runs {
+            let from = (r.start * std::mem::size_of::<Vertex>()) as u64;
+            let run = self.live.as_ref().and_then(|l| l.vertices.get(r));
+            if let Some(run) = run.filter(|r| !r.is_empty()) {
+                gpu.queue
+                    .write_buffer(&self.vertices, from, bytemuck::cast_slice(run));
+            }
+        }
+        (self.low, self.share) = box_of(mesh);
+        self.wire = None;
+        self.mesh = mesh.clone();
+        true
     }
 
     fn wire(&mut self, gpu: &Gpu) {
@@ -504,8 +613,7 @@ impl Painter {
                         pass.set_pipeline(&gpu.sky);
                         pass.draw(0..3, 0..1);
                     }
-                    pass.set_pipeline(&gpu.material);
-                    self.draw_materials(pass, things, &items, false);
+                    self.draw_materials(pass, things, &items, None);
                 }
             }
             if order.grid {
@@ -514,13 +622,9 @@ impl Painter {
             }
             if order.shading == Shading::Material {
                 for i in &items {
-                    let [mut far, mut near] = [&gpu.glass[0], &gpu.glass[1]];
-                    if i.mirrored {
-                        std::mem::swap(&mut far, &mut near);
-                    }
-                    for side in [far, near] {
-                        pass.set_pipeline(side);
-                        self.draw_materials(pass, things, std::slice::from_ref(i), true);
+                    let sides = if i.mirrored { [1, 0] } else { [0, 1] };
+                    for side in sides {
+                        self.draw_materials(pass, things, std::slice::from_ref(i), Some(side));
                     }
                 }
             }
@@ -588,13 +692,18 @@ impl Painter {
         gpu.queue.submit([encoder.finish()]);
     }
 
+    /// Those that hide what is behind them, or one side of those that do not.
     fn draw_materials(
         &self,
         pass: &mut wgpu::RenderPass<'_>,
         things: &wgpu::BindGroup,
         items: &[Item],
-        clear: bool,
+        side: Option<usize>,
     ) {
+        let pipelines = match side {
+            None => self.gpu.material.each_ref(),
+            Some(i) => self.gpu.glass.each_ref().map(|g| &g[i]),
+        };
         for i in items {
             let Some(s) = self.solids.get(&i.id) else {
                 continue;
@@ -605,7 +714,14 @@ impl Painter {
                 let Some(d) = self.dresses.get(&of.copied().flatten()) else {
                     continue;
                 };
-                if is_clear(&d.of) == clear {
+                if is_clear(&d.of) == side.is_some() {
+                    match &d.nodes {
+                        None => pass.set_pipeline(pipelines[0]),
+                        Some(g) => {
+                            pass.set_pipeline(pipelines[1]);
+                            pass.set_bind_group(3, g, &[]);
+                        }
+                    }
                     pass.set_bind_group(2, &d.group, &[]);
                     s.draw(pass, range.clone());
                 }
@@ -620,7 +736,7 @@ impl Painter {
         let align = gpu.device.limits().min_uniform_buffer_offset_alignment;
         let stride = (size_of::<Thing>() as u32).next_multiple_of(align.max(1));
         let mut bytes: Vec<u8> = Vec::new();
-        let mut push = |place: Mat4, tint: [f32; 4]| {
+        let mut push = |place: Mat4, tint: [f32; 4], [low, share]: [Vec3; 2]| {
             let at = bytes.len() as u32;
             let normal = Mat4::from_mat3(glam::Mat3::from_mat4(place).inverse().transpose());
             let normal = if normal.is_finite() { normal } else { place };
@@ -628,11 +744,13 @@ impl Painter {
                 place: place.to_cols_array_2d(),
                 normal: normal.to_cols_array_2d(),
                 tint,
+                low: f4(low, 0.0),
+                share: f4(share, 0.0),
             }));
             bytes.resize((at + stride) as usize, 0);
             at
         };
-        let offset = push(Mat4::IDENTITY, [1.0; 4]);
+        let offset = push(Mat4::IDENTITY, [1.0; 4], [Vec3::ZERO; 2]);
         let eye = order.view.place.w_axis.truncate();
         let mut items = Vec::new();
         self.solids.retain(|id, _| places.contains_key(id));
@@ -650,11 +768,16 @@ impl Painter {
                 .solids
                 .get(&o.id)
                 .is_some_and(|s| Arc::ptr_eq(&s.mesh, mesh) && s.angle == angle);
-            if !fresh {
+            let moved = |s: &mut Solid| s.follow(gpu, mesh, angle);
+            if !fresh && !self.solids.get_mut(&o.id).is_some_and(moved) {
                 self.solids.insert(o.id, Solid::new(gpu, mesh, angle));
             }
-            if let Some(s) = self.solids.get_mut(&o.id).filter(|_| wire) {
-                s.wire(gpu);
+            let mut span = [Vec3::ZERO; 2];
+            if let Some(s) = self.solids.get_mut(&o.id) {
+                span = [s.low, s.share];
+                if wire {
+                    s.wire(gpu);
+                }
             }
             let editing = order.cage.is_some_and(|c| c.id == o.id);
             let chosen = order.selected.contains(&o.id) && !editing;
@@ -664,18 +787,18 @@ impl Painter {
                 true => light_of(order.colors.ink),
                 false => [1.0; 4],
             };
-            let at = push(*place, tint);
+            let at = push(*place, tint, span);
             if editing {
                 // For the selected faces and for the lines.
                 let [r, g, b] = order.colors.accent;
-                push(*place, [r, g, b, 0.32]);
-                push(*place, [1.0; 4]);
+                push(*place, [r, g, b, 0.32], span);
+                push(*place, [1.0; 4], span);
             }
             let value = if active { 1.0 } else { 0.5 };
             items.push(Item {
                 id: o.id,
                 offset: at,
-                chosen: chosen.then(|| push(*place, [value; 4])),
+                chosen: chosen.then(|| push(*place, [value; 4], span)),
                 slots: d.slots.clone(),
                 far: eye.distance_squared(place.w_axis.truncate()),
                 mirrored: place.determinant() < 0.0,
@@ -734,12 +857,24 @@ impl Painter {
                 (of.rough_metal_texture, false),
                 (of.normal_texture, false),
                 (of.emission_texture, true),
+                (of.occlusion_texture, false),
             ];
             let views = textures.map(|(t, color)| {
                 let image = scene.image(t?.image)?;
                 self.pictures.get(&self.gpu, image, color).cloned()
             });
-            let pictures = [0, 1, 2, 3].map(|i| views[i].is_some());
+            let has = [0, 1, 2, 3, 4].map(|i| views[i].is_some());
+            let code = Code::new(&of);
+            let shown: &[Shown] = code.as_ref().map_or(&[], |c| &c.pictures);
+            let extra: Vec<_> = shown
+                .iter()
+                .map(|s| {
+                    let image = scene.image(s.image)?;
+                    self.pictures.get(&self.gpu, image, !s.data).cloned()
+                })
+                .collect();
+            let there = has.into_iter().chain(extra.iter().map(Option::is_some));
+            let pictures: Vec<bool> = there.collect();
             let fresh = self
                 .dresses
                 .get(&id)
@@ -749,7 +884,7 @@ impl Painter {
             }
             let uniform = buffer(
                 &self.gpu,
-                bytemuck::bytes_of(&skin_of(&of, pictures)),
+                bytemuck::bytes_of(&skin_of(&of, has)),
                 BufferUsages::UNIFORM,
             );
             for (t, _) in textures {
@@ -782,13 +917,58 @@ impl Painter {
                     layout: &self.gpu.skin,
                     entries: &entries,
                 });
+            let nodes = code.and_then(|c| self.program(&c, &extra));
             let dress = Dress {
                 of,
                 pictures,
                 group,
+                nodes,
             };
             self.dresses.insert(id, dress);
         }
+    }
+
+    /// What the shader needs to work the nodes of a material out.
+    fn program(
+        &mut self,
+        code: &Code,
+        views: &[Option<wgpu::TextureView>],
+    ) -> Option<wgpu::BindGroup> {
+        let shown: Vec<_> = (0..MAX_PICTURES)
+            .map(|i| {
+                code.pictures.get(i).map(|s| Texture {
+                    wrap: s.wrap,
+                    nearest: s.nearest,
+                    ..Texture::default()
+                })
+            })
+            .collect();
+        for t in &shown {
+            self.sampler(*t);
+        }
+        let words = bytemuck::cast_slice(&code.words);
+        let words = buffer(&self.gpu, words, BufferUsages::STORAGE);
+        let mut entries = vec![wgpu::BindGroupEntry {
+            binding: 0,
+            resource: words.as_entire_binding(),
+        }];
+        for (i, t) in shown.iter().enumerate() {
+            let view = views.get(i).and_then(Option::as_ref);
+            entries.push(wgpu::BindGroupEntry {
+                binding: 1 + i as u32,
+                resource: wgpu::BindingResource::TextureView(view.unwrap_or(&self.pictures.white)),
+            });
+            entries.push(wgpu::BindGroupEntry {
+                binding: (1 + MAX_PICTURES + i) as u32,
+                resource: wgpu::BindingResource::Sampler(self.samplers.get(&sampler_key(*t))?),
+            });
+        }
+        let group = wgpu::BindGroupDescriptor {
+            label: Some("nodes"),
+            layout: self.gpu.nodes.as_ref()?,
+            entries: &entries,
+        };
+        Some(self.gpu.device.create_bind_group(&group))
     }
 
     fn sampler(&mut self, t: Option<Texture>) {
@@ -844,7 +1024,7 @@ fn is_clear(m: &Material) -> bool {
 /// them, so what is tinted or cloudy looks about right for things of this size.
 const ACROSS: f32 = 0.3;
 
-fn skin_of(m: &Material, has: [bool; 4]) -> Skin {
+fn skin_of(m: &Material, has: [bool; 5]) -> Skin {
     let bounce = ((m.ior - 1.0) / (m.ior + 1.0)).powi(2);
     let mut s = Skin::zeroed();
     // Glass lets the most through where it is not tinted by its own colour.
@@ -852,8 +1032,12 @@ fn skin_of(m: &Material, has: [bool; 4]) -> Skin {
     let deep = (-inside.absorb * ACROSS).exp();
     // A tint shows by covering more, as this view does not colour what is behind.
     let clear = (0.2 + 0.5 * (1.0 - deep.min_element())).max(1.0 - (-inside.cloud * ACROSS).exp());
-    let alpha = m.alpha * (1.0 + (clear - 1.0) * m.transmission.clamp(0.0, 1.0));
+    let covers = 1.0 + (clear - 1.0) * m.transmission.clamp(0.0, 1.0);
+    let alpha = m.alpha * covers;
     s.base = f4(m.base_color * deep, alpha);
+    s.deep = f4(deep, m.emission_strength);
+    let has = has.map(|h| f32::from(u8::from(h)));
+    s.more = [covers, m.nodes.depth, has[4], 0.0];
     let mode = match m.alpha_mode {
         _ if is_clear(m) => 2.0,
         AlphaMode::Mask(_) => 1.0,
@@ -863,12 +1047,13 @@ fn skin_of(m: &Material, has: [bool; 4]) -> Skin {
     s.rough = [m.roughness, m.metallic, bounce, m.normal_strength];
     s.coat = [m.coat, m.coat_roughness, 0.0, 0.0];
     s.sheen = f4(m.sheen, m.sheen_roughness);
-    s.has = has.map(|h| f32::from(u8::from(h)));
+    s.has = [has[0], has[1], has[2], has[3]];
     let all = [
         m.base_texture,
         m.rough_metal_texture,
         m.normal_texture,
         m.emission_texture,
+        m.occlusion_texture,
     ];
     for (i, t) in all.into_iter().enumerate() {
         let t = t.unwrap_or_default();
@@ -969,4 +1154,38 @@ fn frame_of(order: &Order<'_>, size: [u32; 2]) -> Frame {
     f.plane_u = f4(order.plane[0], square);
     f.plane_v = f4(order.plane[1], 1.0);
     f
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use relieve_mesh::ico_sphere;
+
+    #[test]
+    fn following_what_moved_is_the_same_as_starting_again() {
+        let mut old = ico_sphere(1.0, 4);
+        old.set_smooth(false, |f| f % 7 == 0);
+        let mut live = Live::new(&old, 40.0);
+        for step in 0..3u32 {
+            let mut new = old.clone();
+            new.map_positions(|i, p| {
+                if i % 300 == 40 + step as usize {
+                    p * 1.2
+                } else {
+                    p
+                }
+            });
+            let runs = live.follow(&old, &new, 40.0);
+            let whole = vertices_of(&new, 40.0);
+            assert!(live.vertices == whole);
+            // What is told to have changed is all that did, and not the whole of it.
+            let was = vertices_of(&old, 40.0);
+            for (i, (a, b)) in was.iter().zip(&whole).enumerate() {
+                assert!(a == b || runs.iter().any(|r| r.contains(&i)), "{i}");
+            }
+            assert!(!runs.is_empty());
+            old = new;
+        }
+        assert!(live.follow(&old, &old.clone(), 40.0).is_empty());
+    }
 }

@@ -3,13 +3,36 @@
 
 use crate::bvh::{Bvh, Hit, Ray, Tri};
 use crate::lights::Lights;
+use crate::nodes::{Local, Nodes, Thing};
 use crate::sky::Sky;
 use glam::{Mat3, Vec2, Vec3};
 use rayon::prelude::*;
 use relieve_scene::{
-    AlphaMode, Around, Evaluator, Inside, Material, ObjectKind, Pixels, Scene, Texture, World, Wrap,
+    AlphaMode, Around, Evaluator, Inside, Material, ObjectId, ObjectKind, Pixels, Scene, Texture,
+    World, Wrap,
 };
 use std::collections::HashMap;
+
+/// Points spread over a triangle: the middles of the sixteen alike that it is made of.
+const AROUND: [(f32, f32); 16] = {
+    let mut out = [(0.0, 0.0); 16];
+    let (mut row, mut n) = (0, 0);
+    while row < 4 {
+        let mut i = 0;
+        while i < 4 - row {
+            let (u, v) = (i as f32, row as f32);
+            out[n] = ((u + 1.0 / 3.0) / 4.0, (v + 1.0 / 3.0) / 4.0);
+            n += 1;
+            if i + row < 3 {
+                out[n] = ((u + 2.0 / 3.0) / 4.0, (v + 2.0 / 3.0) / 4.0);
+                n += 1;
+            }
+            i += 1;
+        }
+        row += 1;
+    }
+    out
+};
 
 /// What a triangle needs once it is hit.
 pub(crate) struct Face {
@@ -17,6 +40,8 @@ pub(crate) struct Face {
     pub uvs: [Vec2; 3],
     pub material: u32,
     pub smooth: bool,
+    /// Where it is in its object, if its material has nodes that may ask.
+    pub local: Option<u32>,
     /// Its place among the lights, if it glows.
     pub light: Option<u32>,
 }
@@ -29,6 +54,9 @@ pub struct Stage {
     pub(crate) materials: Vec<Material>,
     /// The inside of each material that has one that matters.
     pub(crate) insides: Vec<Option<Inside>>,
+    pub(crate) nodes: Vec<Option<Nodes>>,
+    pub(crate) locals: Vec<Local>,
+    pub(crate) things: Vec<Thing>,
     pictures: HashMap<u32, Pixels>,
     pub(crate) lights: Lights,
     pub(crate) world: World,
@@ -78,6 +106,11 @@ impl Surface {
 impl Stage {
     /// Makes a scene ready.
     pub fn new(scene: &Scene) -> Stage {
+        Stage::gathered(scene, |_, _| {})
+    }
+
+    /// The same, telling the object and the corners in its mesh of each triangle in turn.
+    pub(crate) fn gathered(scene: &Scene, mut each: impl FnMut(ObjectId, [usize; 3])) -> Stage {
         let places = scene.matrices();
         let mut ev = Evaluator::default();
         let mut materials = vec![Material::default()];
@@ -86,7 +119,18 @@ impl Stage {
             slots.insert(m.id, materials.len() as u32);
             materials.push(m.clone());
         }
+        let mut warnings = Vec::new();
+        let nodes: Vec<_> = materials
+            .iter()
+            .map(|m| {
+                Nodes::new(m).unwrap_or_else(|e| {
+                    warnings.push(format!("the nodes of “{}” cannot be used: {e}", m.name));
+                    None
+                })
+            })
+            .collect();
         let (mut tris, mut faces) = (Vec::new(), Vec::new());
+        let (mut locals, mut things) = (Vec::new(), Vec::new());
         for o in &scene.objects {
             let (Some(data), Some(at)) = (o.mesh(), places.get(&o.id)) else {
                 continue;
@@ -97,6 +141,8 @@ impl Stage {
             let mesh = &ev.get(scene, o.id, data).mesh;
             let corner_normals = mesh.corner_normals(data.smooth_angle.to_radians());
             let turn = Mat3::from_mat4(*at).inverse().transpose();
+            let thing = things.len() as u32;
+            things.push(Thing::new(*at, mesh.bounds()));
             let mirrored = at.determinant() < 0.0;
             for f in 0..mesh.face_count() {
                 let r = mesh.range(f);
@@ -121,6 +167,13 @@ impl Stage {
                         return;
                     }
                     let flat = n.normalize_or(Vec3::Z);
+                    let local = nodes[material as usize].is_some().then(|| {
+                        locals.push(Local {
+                            corners: c.map(|c| mesh.positions()[mesh.corners()[c] as usize]),
+                            thing,
+                        });
+                        locals.len() as u32 - 1
+                    });
                     let normals = c.map(|c| {
                         let n = corner_normals.get(c).copied().unwrap_or_default();
                         let n = (turn * n).normalize_or(flat);
@@ -130,12 +183,14 @@ impl Stage {
                             flat
                         }
                     });
+                    each(o.id, c);
                     tris.push(tri);
                     faces.push(Face {
                         smooth: normals.iter().any(|n| n.dot(flat) < 0.99999),
                         normals,
                         uvs: c.map(|c| mesh.uvs().get(c).copied().unwrap_or_default()),
                         material,
+                        local,
                         light: None,
                     });
                 });
@@ -144,16 +199,10 @@ impl Stage {
         let wanted: Vec<_> = scene
             .images
             .iter()
-            .filter(|i| {
-                materials
-                    .iter()
-                    .flat_map(|m| m.textures())
-                    .any(|t| t.image == i.id)
-            })
+            .filter(|i| materials.iter().flat_map(|m| m.images()).any(|t| t == i.id))
             .collect();
         let read: Vec<_> = wanted.par_iter().map(|i| (i.id, i.decode())).collect();
         let mut pictures = HashMap::new();
-        let mut warnings = Vec::new();
         for (id, r) in read {
             match r {
                 Ok(p) => {
@@ -189,6 +238,9 @@ impl Stage {
                 .map(|m| Some(m.inside()).filter(|i| *i != Inside::default() || m.is_veil()))
                 .collect(),
             materials,
+            nodes,
+            locals,
+            things,
             pictures,
             lights: Lights::default(),
             world: scene.world,
@@ -209,24 +261,30 @@ impl Stage {
         }
         for i in 0..stage.faces.len() {
             let m = &stage.materials[stage.faces[i].material as usize];
-            let e = m.emission * m.emission_strength;
-            if e == Vec3::ZERO {
+            let noded = stage.nodes[stage.faces[i].material as usize]
+                .as_ref()
+                .is_some_and(|n| n.glow.is_some());
+            let even = m.emission * m.emission_strength;
+            if !noded && even == Vec3::ZERO {
                 continue;
             }
-            // The mean of a few points is enough to share the light samples out.
-            let mean = match m.emission_texture {
-                None => e,
-                Some(t) => {
-                    let uv = stage.faces[i].uvs;
-                    let mid = (uv[0] + uv[1] + uv[2]) / 3.0;
-                    let sum: Vec3 = uv
-                        .iter()
-                        .map(|u| stage.color(&t, u.lerp(mid, 0.4)).truncate())
-                        .sum();
-                    e * (sum + stage.color(&t, mid).truncate()) * 0.25
-                }
+            // Enough of them that what glows between two others is seldom missed, for a light that
+            // is thought dimmer than it is makes specks.
+            let mean = if noded || m.emission_texture.is_some() {
+                let ahead = stage.tris[i].ab.cross(stage.tris[i].ac);
+                let ahead = -ahead.normalize_or(Vec3::Z);
+                let sum: Vec3 = AROUND
+                    .iter()
+                    .map(|(u, v)| stage.glow(i as u32, *u, *v, ahead))
+                    .sum();
+                sum / AROUND.len() as f32
+            } else {
+                even
             };
-            stage.faces[i].light = lights.add_face(&stage.tris[i], i as u32, mean, m.double_sided);
+            if mean != Vec3::ZERO {
+                let both = m.double_sided;
+                stage.faces[i].light = lights.add_face(&stage.tris[i], i as u32, mean, both);
+            }
         }
         if let Some(s) = &stage.sky {
             lights.add_sky(s.power(), size);
@@ -251,7 +309,7 @@ impl Stage {
     }
 
     /// The picture at a place, between pixels, with colours made linear.
-    fn color(&self, t: &Texture, uv: Vec2) -> glam::Vec4 {
+    pub(crate) fn color(&self, t: &Texture, uv: Vec2) -> glam::Vec4 {
         self.pick(t, uv, |p| {
             glam::Vec4::new(
                 self.linear[p[0] as usize],
@@ -263,7 +321,7 @@ impl Stage {
     }
 
     /// The picture at a place as plain numbers.
-    fn data(&self, t: &Texture, uv: Vec2) -> glam::Vec4 {
+    pub(crate) fn data(&self, t: &Texture, uv: Vec2) -> glam::Vec4 {
         self.pick(t, uv, |p| {
             glam::Vec4::from_array(p.map(|v| v as f32 / 255.0))
         })
@@ -312,16 +370,19 @@ impl Stage {
     }
 
     /// How much of the surface is there where the ray hits it.
-    pub(crate) fn cover(&self, h: &Hit) -> f32 {
+    pub(crate) fn cover(&self, h: &Hit, dir: Vec3) -> f32 {
         let f = &self.faces[h.tri as usize];
         let m = &self.materials[f.material as usize];
         if m.alpha_mode == AlphaMode::Opaque {
             return 1.0;
         }
-        let mut a = m.alpha;
-        if let Some(t) = &m.base_texture {
-            a *= self.data(t, uv_at(f, h)).w;
-        }
+        let a = match self.noded(h, dir, |n| n.alpha.as_ref()) {
+            Some(v) => v.x.clamp(0.0, 1.0),
+            None => {
+                let picture = m.base_texture.as_ref();
+                m.alpha * picture.map_or(1.0, |t| self.data(t, uv_at(f, h)).w)
+            }
+        };
         match m.alpha_mode {
             AlphaMode::Mask(cut) => {
                 if a >= cut {
@@ -357,16 +418,17 @@ impl Stage {
         self.materials[self.faces[tri as usize].material as usize].is_veil()
     }
 
-    /// The light a glowing face gives off at a point of it.
-    pub(crate) fn glow(&self, tri: u32, u: f32, v: f32) -> Vec3 {
+    /// The light a glowing face gives off at a point of it, for a ray that goes along `dir`.
+    pub(crate) fn glow(&self, tri: u32, u: f32, v: f32, dir: Vec3) -> Vec3 {
         let f = &self.faces[tri as usize];
         let m = &self.materials[f.material as usize];
+        let h = Hit { t: 0.0, tri, u, v };
+        if let Some(v) = self.noded(&h, dir, |n| n.glow.as_ref()) {
+            return v.max(Vec3::ZERO) * m.emission_strength;
+        }
         let e = m.emission * m.emission_strength;
         match &m.emission_texture {
-            Some(t) if e != Vec3::ZERO => {
-                let h = Hit { t: 0.0, tri, u, v };
-                e * self.color(t, uv_at(f, &h)).truncate()
-            }
+            Some(t) if e != Vec3::ZERO => e * self.color(t, uv_at(f, &h)).truncate(),
             _ => e,
         }
     }
@@ -416,6 +478,7 @@ impl Stage {
                     .normalize_or(normal);
             }
         }
+        normal = self.raised(ray, h, normal, side);
         normal = towards(normal, ray.dir, flat);
         let mut color = m.base_color;
         if let Some(t) = &m.base_texture {
@@ -427,7 +490,7 @@ impl Stage {
             roughness *= d.y;
             metallic *= d.z;
         }
-        Surface {
+        let mut surface = Surface {
             at,
             raised,
             flat,
@@ -445,12 +508,14 @@ impl Stage {
             sheen: m.sheen,
             sheen_roughness: m.sheen_roughness,
             emission: if front || m.double_sided {
-                self.glow(h.tri, h.u, h.v)
+                self.glow(h.tri, h.u, h.v, ray.dir)
             } else {
                 Vec3::ZERO
             },
             light: f.light,
-        }
+        };
+        self.nodes_on(&mut surface, ray, h);
+        surface
     }
 }
 
@@ -464,6 +529,6 @@ fn towards(normal: Vec3, dir: Vec3, flat: Vec3) -> Vec3 {
     }
 }
 
-fn uv_at(f: &Face, h: &Hit) -> Vec2 {
+pub(crate) fn uv_at(f: &Face, h: &Hit) -> Vec2 {
     f.uvs[0] * (1.0 - h.u - h.v) + f.uvs[1] * h.u + f.uvs[2] * h.v
 }

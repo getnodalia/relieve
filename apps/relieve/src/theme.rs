@@ -6,9 +6,10 @@ use nodalia_theme::creator::Look;
 use nodalia_theme::engineering::{flat_controls, font_definitions, lifted_dark, MEDIUM, SEMIBOLD};
 use nodalia_theme::for_egui::{self, color, Appearance};
 use nodalia_theme::{Mode, Palette, Rgba};
+use relieve_scene::nodes::SocketKind;
 use relieve_viewport::Colors;
 
-const fn hex(v: u32) -> Rgba {
+pub const fn hex(v: u32) -> Rgba {
     Rgba::new((v >> 16) as u8, (v >> 8) as u8, v as u8, 255)
 }
 
@@ -105,6 +106,21 @@ pub fn axes(dark: bool) -> [Color32; 3] {
 /// Where a texture map comes apart.
 pub fn seam(mode: Mode) -> Color32 {
     color(hex(if mode.is_dark() { 0xF0679A } else { 0xC2185B }))
+}
+
+/// The colour of what is pinned in a texture map.
+pub fn pin(mode: Mode) -> Color32 {
+    color(hex(if mode.is_dark() { 0x7DB4FF } else { 0x1F5FC4 }))
+}
+
+/// The colour of what goes through a socket of a node.
+pub fn socket(kind: SocketKind, dark: bool) -> Color32 {
+    let (night, day) = match kind {
+        SocketKind::Number => (0xA3A6AE, 0x74777F),
+        SocketKind::Color => (0xE0B04A, 0xB98510),
+        SocketKind::Vector => (0x8C9BEF, 0x5463C6),
+    };
+    color(hex(if dark { night } else { day }))
 }
 
 /// The colours of what the viewport adds to a scene.

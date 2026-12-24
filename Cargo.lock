@@ -1725,6 +1725,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "nodalia-app-icon"
+version = "0.1.0-alpha.1"
+source = "git+https://github.com/getnodalia/nodalia-design?rev=39bd314b7a2cb09b6634251e7f200e9ddbad7ec3#39bd314b7a2cb09b6634251e7f200e9ddbad7ec3"
+dependencies = [
+ "egui",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "png",
+ "windows-sys 0.59.0",
+]
+
+[[package]]
 name = "nodalia-global-menu"
 version = "0.1.0-alpha.1"
 source = "git+https://github.com/getnodalia/nodalia-design?rev=fa9f561bd22930a4f75dad023234125e4f8192ae#fa9f561bd22930a4f75dad023234125e4f8192ae"
@@ -2509,13 +2522,14 @@ dependencies = [
 
 [[package]]
 name = "relieve"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "eframe",
  "egui",
  "getrandom 0.3.4",
  "glam",
  "image",
+ "nodalia-app-icon",
  "nodalia-global-menu",
  "nodalia-open",
  "nodalia-splash",
@@ -2535,7 +2549,7 @@ dependencies = [
 
 [[package]]
 name = "relieve-cli"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "relieve-engine",
  "relieve-scene",
@@ -2544,7 +2558,7 @@ dependencies = [
 
 [[package]]
 name = "relieve-engine"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "glam",
  "relieve-io",
@@ -2553,11 +2567,12 @@ dependencies = [
  "relieve-scene",
  "serde",
  "serde_json",
+ "sha2",
 ]
 
 [[package]]
 name = "relieve-io"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "glam",
  "image",
@@ -2568,7 +2583,7 @@ dependencies = [
 
 [[package]]
 name = "relieve-mesh"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "glam",
  "rayon",
@@ -2577,7 +2592,7 @@ dependencies = [
 
 [[package]]
 name = "relieve-render"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "glam",
  "image",
@@ -2588,7 +2603,7 @@ dependencies = [
 
 [[package]]
 name = "relieve-scene"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "glam",
  "image",
@@ -2599,7 +2614,7 @@ dependencies = [
 
 [[package]]
 name = "relieve-viewport"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "bytemuck",
  "glam",
@@ -2609,6 +2624,7 @@ dependencies = [
  "relieve-mesh",
  "relieve-render",
  "relieve-scene",
+ "serde_json",
  "wgpu",
 ]
 
@@ -4153,7 +4169,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 
 [[package]]
 name = "xtask"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "serde_json",
 ]

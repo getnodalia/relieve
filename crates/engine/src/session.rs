@@ -5,6 +5,7 @@ use crate::cmd::{command, Command, Needs};
 use crate::params::Params;
 use crate::{Done, EngineError};
 use relieve_mesh::{Mesh, SelectMode, Selection, Topology};
+use relieve_render::{Bake, Watch};
 use relieve_scene::{MeshData, Object, ObjectId, ObjectKind, Scene};
 use serde_json::{json, Value};
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -46,6 +47,58 @@ pub struct Last {
     pub result: Value,
 }
 
+/// Making pictures for what is selected, which takes a while, away from the session.
+#[derive(Debug)]
+pub struct Baking {
+    pub(crate) scene: Scene,
+    pub(crate) chosen: Vec<ObjectId>,
+    pub(crate) size: u32,
+    /// What goes into them, if not only what nodes make.
+    pub(crate) onto: Option<Bake>,
+    id: &'static str,
+    params: Value,
+    revision: u64,
+    /// How far along it is, and the way to stop it.
+    pub watch: Arc<Watch>,
+}
+
+/// What came of a [`Baking`], for [`Session::take_baked`].
+#[derive(Debug)]
+pub struct Baked {
+    pub(crate) scene: Scene,
+    pub(crate) warnings: Vec<String>,
+    id: &'static str,
+    params: Value,
+    revision: u64,
+}
+
+impl Baking {
+    /// Does it.
+    pub fn run(self) -> Result<Baked, EngineError> {
+        let (scene, warnings) = match &self.onto {
+            Some(how) => relieve_render::bake_onto(&self.scene, &self.chosen, how, &self.watch)?,
+            None => {
+                let stop = &self.watch.stop;
+                let done =
+                    relieve_render::bake(&self.scene, &self.chosen, self.size, stop, |a, b| {
+                        self.watch.at(a, b)
+                    })?;
+                if done.0 == self.scene {
+                    return Err("nothing selected has a material with nodes".into());
+                }
+                done
+            }
+        };
+        Ok(Baked {
+            scene,
+            warnings,
+            id: self.id,
+            params: self.params,
+            revision: self.revision,
+        })
+    }
+}
+
 /// A document and its history.
 #[derive(Debug, Default)]
 pub struct Session {
@@ -60,6 +113,10 @@ pub struct Session {
     base: Option<State>,
     last: Option<Last>,
     topology: Option<(Arc<Mesh>, Arc<Topology>)>,
+    /// What a command that makes pictures is to use instead of doing it again.
+    pub(crate) baked: Option<Baked>,
+    /// The brush stroke that is going on, or the last one.
+    pub(crate) live: Option<crate::cmd::Live>,
     /// What the last command left out or could not do in full.
     pub warnings: Vec<String>,
     /// Puts the names that commands give into the language of whoever uses them.
@@ -164,6 +221,12 @@ impl Session {
     pub fn topology(&mut self, mesh: &Arc<Mesh>) -> Arc<Topology> {
         match &self.topology {
             Some((m, t)) if Arc::ptr_eq(m, mesh) => t.clone(),
+            // Only its vertices moved, as under a brush.
+            Some((m, t)) if m.same_but_moved(mesh) => {
+                let t = t.clone();
+                self.topology = Some((mesh.clone(), t.clone()));
+                t
+            }
             _ => {
                 let t = Arc::new(Topology::new(mesh));
                 self.topology = Some((mesh.clone(), t.clone()));
@@ -270,6 +333,36 @@ impl Session {
                 )))
             }
         }
+    }
+
+    /// What one of the commands that make pictures would do now, to be done on another thread.
+    pub fn baking(&self, id: &str, params: &Value) -> Result<Baking, EngineError> {
+        let c = self.can(id)?;
+        let mut b = Baking {
+            scene: self.now.scene.clone(),
+            chosen: self.now.selected.clone(),
+            size: 0,
+            onto: None,
+            id: c.id,
+            params: params.clone(),
+            revision: self.now.revision,
+            watch: Arc::default(),
+        };
+        crate::cmd::prepare(self, &mut b, c, params)?;
+        Ok(b)
+    }
+
+    /// Runs the command with what was made elsewhere, if the document is still the same.
+    pub fn take_baked(&mut self, baked: Baked) -> Done {
+        self.cancel();
+        if baked.revision != self.now.revision {
+            return Err("the scene changed while the pictures were made; do it again".into());
+        }
+        let (id, params) = (baked.id, baked.params.clone());
+        self.baked = Some(baked);
+        let done = self.execute(id, &params);
+        self.baked = None;
+        done
     }
 
     /// Runs a command as part of a gesture: each call starts over from where the gesture began.

@@ -16,6 +16,7 @@ relieve-scene.workspace = true
 wgpu.workspace = true
 
 [dev-dependencies]
+serde_json.workspace = true
 # With a GPU to test on; the window brings its own.
 wgpu = { workspace = true, features = ["vulkan", "gles", "metal", "dx12"] }
 pollster = "0.4"
