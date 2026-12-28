@@ -50,7 +50,9 @@ pub fn look(ctx: &egui::Context) -> Look {
 
 /// Dresses the window.
 pub fn apply(ctx: &egui::Context, theme: ThemePreference, still: bool) {
-    ctx.set_fonts(font_definitions());
+    let mut fonts = font_definitions();
+    nodalia_arco::install!(egui, fonts, TECHNICAL);
+    ctx.set_fonts(fonts);
     for (t, mode) in [(Theme::Light, Mode::Light), (Theme::Dark, Mode::Dark)] {
         let p = palette(mode);
         let looks = Appearance {
