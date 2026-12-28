@@ -18,7 +18,7 @@ wgpu.workspace = true
 [dev-dependencies]
 # With a GPU to test on; the window brings its own.
 wgpu = { workspace = true, features = ["vulkan", "gles", "metal", "dx12"] }
-pollster = "0.4"
+pollster = "1.0"
 image.workspace = true
 relieve-engine.workspace = true
 relieve-render.workspace = true
