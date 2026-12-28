@@ -9,6 +9,7 @@ repository.workspace = true
 publish = false
 
 [dependencies]
+nodalia-arco = { git = "https://github.com/getnodalia/foundation", rev = "230b07dc968cd1d6dcfa50edc93f8310b3ea815a" }
 image = { workspace = true }
 glam.workspace = true
 getrandom = "0.3"
