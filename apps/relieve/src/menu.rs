@@ -181,6 +181,7 @@ fn own(
 }
 
 /// The menus with their names, the app's own first, for a menu bar outside the window.
+#[cfg(any(target_os = "linux", test))]
 pub fn tree() -> Vec<(String, Vec<Item>)> {
     let app = own("").map(|o| Item {
         id: o.0,
