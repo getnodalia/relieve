@@ -109,7 +109,7 @@ fn damaged_files_are_refused_and_never_panic() {
 fn saving_replaces_the_file_whole() {
     let dir = std::env::temp_dir().join(format!("relieve-scene-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("a.relieve");
+    let path = dir.join("a.rel");
     save(&Scene::new(), &path).unwrap();
     save(&sample(), &path).unwrap();
     assert_eq!(load(&path).unwrap(), sample());

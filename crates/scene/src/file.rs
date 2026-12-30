@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The `.relieve` file.
+//! The `.rel` file.
 //!
 //! `RELIEVE\0`, the version (u32), the length of the JSON (u32), the length of the binary part
 //! (u64) and a checksum of both (u64), all little-endian; then the JSON and the binary part. The
@@ -16,7 +16,19 @@ use std::path::Path;
 use std::sync::Arc;
 
 /// What the files end in.
-pub const EXTENSION: &str = "relieve";
+pub const EXTENSION: &str = "rel";
+/// What earlier versions saved them as; those still open.
+pub const OLDER_EXTENSIONS: &[&str] = &["relieve"];
+
+/// Whether `path` names a Relieve file, by its extension, current or older.
+pub fn is_own_path(path: &Path) -> bool {
+    path.extension().is_some_and(|x| {
+        x.eq_ignore_ascii_case(EXTENSION)
+            || OLDER_EXTENSIONS
+                .iter()
+                .any(|old| x.eq_ignore_ascii_case(old))
+    })
+}
 const MAGIC: &[u8; 8] = b"RELIEVE\0";
 /// The first that knows of nodes. Files without them still say 1, which older versions open.
 const VERSION: u32 = 2;

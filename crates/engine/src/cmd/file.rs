@@ -34,7 +34,7 @@ pub(super) const LIST: &[Command] = &[
         "File",
         "Ctrl+O",
         Needs::Nothing,
-        "path: a .relieve file, or one that can be imported; \
+        "path: a .rel file, or one that can be imported; \
          unit: for those, what the numbers in obj, stl and ply are and what lengths are shown \
          in, one of mm, cm, m, in, ft (m); \
          discard: true to lose unsaved changes (false)",
@@ -157,15 +157,10 @@ fn new(s: &mut Session, p: Params<'_>) -> Done {
     Ok(json!({ "objects": s.scene().objects.len() }))
 }
 
-fn is_own(path: &Path) -> bool {
-    path.extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case(EXTENSION))
-}
-
 fn open(s: &mut Session, p: Params<'_>) -> Done {
     guard(s, p)?;
     let path = PathBuf::from(p.need_text("path")?);
-    if is_own(&path) {
+    if relieve_scene::is_own_path(&path) {
         let scene = relieve_scene::load(&path)?;
         s.replace(scene, Some(path));
     } else {
@@ -188,7 +183,7 @@ fn save(s: &mut Session, p: Params<'_>) -> Done {
     let path = match p.text("path")?.filter(|t| !t.is_empty()) {
         Some(t) => {
             let path = PathBuf::from(t);
-            if is_own(&path) {
+            if relieve_scene::is_own_path(&path) {
                 path
             } else if path.extension().is_none() {
                 path.with_extension(EXTENSION)
@@ -264,7 +259,7 @@ fn import(s: &mut Session, p: Params<'_>) -> Done {
         y_up: p.get("yUp").map(|_| p.flag("yUp", true)).transpose()?,
         scale: p.size("scale", 1.0)?,
     };
-    let (scene, warnings) = if is_own(&path) {
+    let (scene, warnings) = if relieve_scene::is_own_path(&path) {
         (relieve_scene::load(&path)?, Vec::new())
     } else {
         let i = relieve_io::import(&path, &options)?;

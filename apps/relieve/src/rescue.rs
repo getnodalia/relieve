@@ -77,7 +77,7 @@ impl Rescue {
         let mut all = Vec::new();
         for e in std::fs::read_dir(dir).ok()?.flatten() {
             let p = e.path();
-            let is_copy = p.extension().is_some_and(|x| x == relieve_scene::EXTENSION);
+            let is_copy = relieve_scene::is_own_path(&p);
             if is_copy && Some(&p) != self.file.as_ref() && take(&p).is_some() {
                 all.push((e.metadata().ok()?.modified().ok()?, p));
             }

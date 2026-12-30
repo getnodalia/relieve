@@ -7,7 +7,7 @@ checks and directory costing. An update uses the existing context's remembered e
 chosen folder reaches the elevated installer. Silent machine updates pass `ALLUSERS=1`.
 A cross-context copy is refused; changing context means uninstalling the old copy first.
 
-App registration follows the selected context: the `.relieve` file type (Relieve is its
+App registration follows the selected context: the `.rel` file type (Relieve is its
 default app), "Open with" for the models it imports (`.glb`, `.gltf`, `.obj`, `.stl`, `.ply`), the Start menu shortcut and an App Paths entry
 for `relieve.exe`.
 

@@ -1,6 +1,6 @@
 [package]
 name = "relieve-scene"
-description = "Relieve's scene: objects, materials, lights, cameras, modifier stacks and the .relieve file"
+description = "Relieve's scene: objects, materials, lights, cameras, modifier stacks and the .rel file"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

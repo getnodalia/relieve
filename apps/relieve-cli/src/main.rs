@@ -168,7 +168,7 @@ fn validate(a: &Args<'_>) -> Out {
 fn convert(a: &Args<'_>) -> Out {
     let (from, to) = (a.need(0, "a file")?, a.need(1, "the file to write")?);
     let mut s = open(from)?;
-    let own = to.to_ascii_lowercase().ends_with(".relieve");
+    let own = relieve_scene::is_own_path(std::path::Path::new(to));
     let (id, mut params) = if own {
         ("file.save", json!({ "path": to }))
     } else {

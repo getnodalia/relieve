@@ -1151,7 +1151,7 @@ impl App {
             if is("hdr") || is("exr") {
                 self.at_home = false;
                 self.picked(Ask::Sky, p);
-            } else if is(relieve_scene::EXTENSION) || self.at_home {
+            } else if relieve_scene::is_own_path(&p) || self.at_home {
                 self.guard(After::Open(p));
             } else {
                 self.picked(Ask::Import, p);

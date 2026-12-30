@@ -24,7 +24,7 @@ fn dir(name: &str) -> PathBuf {
 fn a_model_is_made_converted_checked_and_drawn() {
     let d = dir("all");
     let at = |n: &str| d.join(n).to_string_lossy().into_owned();
-    let (scene, glb, back, png) = (at("a.relieve"), at("a.glb"), at("b.stl"), at("a.png"));
+    let (scene, glb, back, png) = (at("a.rel"), at("a.glb"), at("b.stl"), at("a.png"));
     let (ok, out, err) = cli(&[
         "run",
         "--cmd",
