@@ -1,6 +1,6 @@
 # Parity matrix
 
-Matrix revision: 13 · Reviewed: 2026-12-23 · App version at review: 0.1.0
+Matrix revision: 13 · Reviewed: 2026-12-23 · App version at review: 0.2.0
 Method version: 1 · Targets: Blender (its user manual); no file or screen of it was compared
 Platforms verified: Linux (software rendering, no physical GPU)
 

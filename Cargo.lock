@@ -2523,7 +2523,7 @@ dependencies = [
 
 [[package]]
 name = "relieve"
-version = "0.2.0-dev"
+version = "0.2.0"
 dependencies = [
  "eframe",
  "egui",
@@ -2551,7 +2551,7 @@ dependencies = [
 
 [[package]]
 name = "relieve-cli"
-version = "0.2.0-dev"
+version = "0.2.0"
 dependencies = [
  "relieve-engine",
  "relieve-scene",
@@ -2560,7 +2560,7 @@ dependencies = [
 
 [[package]]
 name = "relieve-engine"
-version = "0.2.0-dev"
+version = "0.2.0"
 dependencies = [
  "glam",
  "relieve-io",
@@ -2574,7 +2574,7 @@ dependencies = [
 
 [[package]]
 name = "relieve-io"
-version = "0.2.0-dev"
+version = "0.2.0"
 dependencies = [
  "glam",
  "image",
@@ -2585,7 +2585,7 @@ dependencies = [
 
 [[package]]
 name = "relieve-mesh"
-version = "0.2.0-dev"
+version = "0.2.0"
 dependencies = [
  "glam",
  "rayon",
@@ -2594,7 +2594,7 @@ dependencies = [
 
 [[package]]
 name = "relieve-render"
-version = "0.2.0-dev"
+version = "0.2.0"
 dependencies = [
  "glam",
  "image",
@@ -2605,7 +2605,7 @@ dependencies = [
 
 [[package]]
 name = "relieve-scene"
-version = "0.2.0-dev"
+version = "0.2.0"
 dependencies = [
  "glam",
  "image",
@@ -2616,7 +2616,7 @@ dependencies = [
 
 [[package]]
 name = "relieve-viewport"
-version = "0.2.0-dev"
+version = "0.2.0"
 dependencies = [
  "bytemuck",
  "glam",
@@ -4179,7 +4179,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 
 [[package]]
 name = "xtask"
-version = "0.2.0-dev"
+version = "0.2.0"
 dependencies = [
  "serde_json",
 ]
