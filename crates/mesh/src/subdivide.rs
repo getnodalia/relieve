@@ -108,7 +108,7 @@ pub fn subdivide_faces(
             }
         }
     }
-    out.follow_seams(mesh, |e| mids.get(&e).copied().into_iter().collect());
+    out.follow_marks(mesh, |e| mids.get(&e).copied().into_iter().collect());
     out.check()?;
     Ok((out, fresh))
 }
@@ -194,8 +194,9 @@ fn refine(mesh: &Mesh, simple: bool) -> Mesh {
         materials: Vec::with_capacity(nc),
         smooth: Vec::with_capacity(nc),
         seams: Default::default(),
+        pins: Default::default(),
     };
-    out.follow_seams(mesh, |e| {
+    out.follow_marks(mesh, |e| {
         topo.edge_index(e)
             .map(|i| (nv + i) as u32)
             .into_iter()

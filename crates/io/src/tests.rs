@@ -337,6 +337,28 @@ fn obj_materials_come_back() {
 }
 
 #[test]
+fn an_obj_gets_the_mean_of_a_picture_it_has_no_place_for() {
+    let mut s = sample();
+    let mut png = std::io::Cursor::new(Vec::new());
+    // Half of it rough, all of it a fifth metal.
+    image::RgbaImage::from_fn(8, 8, |x, _| {
+        image::Rgba([0, if x < 4 { 255 } else { 0 }, 51, 255])
+    })
+    .write_to(&mut png, image::ImageFormat::Png)
+    .unwrap();
+    let image = s.add_image("half.png", png.into_inner());
+    let m = s.materials.iter_mut().find(|m| m.name == "Wood").unwrap();
+    (m.roughness, m.metallic) = (1.0, 1.0);
+    m.rough_metal_texture = Some(Texture {
+        image,
+        ..Texture::default()
+    });
+    let i = again(&s, Format::Obj, &ExportOptions::default());
+    let m = i.scene.materials.iter().find(|m| m.name == "Wood").unwrap();
+    assert!((m.roughness - 0.5).abs() < 1e-3 && (m.metallic - 0.2).abs() < 1e-3);
+}
+
+#[test]
 fn obj_oddities() {
     let text = b"# odd\nv 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0 1 0 0\nvt 0 0\nvt 1 0\nvt 1 1\n\
         f -4/1 -3/2 \\\n -2/3\ng second\nusemtl nowhere\nf 1 3 4\nf 1 1 2\nl 1 2\n";

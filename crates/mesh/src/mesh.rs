@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The mesh itself: storage, invariants, normals and measures.
 
+use crate::fans::{face_normals, Fans};
 use crate::topology::ring_edges;
 use glam::{Mat4, Vec2, Vec3};
 use std::collections::BTreeSet;
@@ -65,6 +66,8 @@ pub struct Mesh {
     pub(crate) smooth: Vec<bool>,
     /// The edges where a texture map may come apart.
     pub(crate) seams: BTreeSet<EdgeKey>,
+    /// The vertices whose points of the texture map hold still while others are relaxed.
+    pub(crate) pins: BTreeSet<u32>,
 }
 
 impl Default for Mesh {
@@ -78,6 +81,7 @@ impl Default for Mesh {
             materials: Vec::new(),
             smooth: Vec::new(),
             seams: BTreeSet::new(),
+            pins: BTreeSet::new(),
         }
     }
 }
@@ -107,6 +111,7 @@ impl Mesh {
             materials,
             smooth,
             seams: BTreeSet::new(),
+            pins: BTreeSet::new(),
         };
         mesh.check()?;
         Ok(mesh)
@@ -138,6 +143,13 @@ impl Mesh {
             .any(|(_, b)| *b as usize >= self.positions.len())
         {
             return broken("a seam names a vertex that does not exist".into());
+        }
+        if self
+            .pins
+            .last()
+            .is_some_and(|v| *v as usize >= self.positions.len())
+        {
+            return broken("a pin names a vertex that does not exist".into());
         }
         for uv in [self.uvs.len(), self.normals.len()] {
             if uv != 0 && uv != self.corners.len() {
@@ -180,6 +192,22 @@ impl Mesh {
         self.drop_lost_seams();
     }
 
+    /// The vertices whose points of the texture map hold still while others are relaxed.
+    pub fn pins(&self) -> &BTreeSet<u32> {
+        &self.pins
+    }
+
+    /// Pins vertices in the texture map, or lets them go. Those that do not exist are left out.
+    pub fn pin(&mut self, verts: impl IntoIterator<Item = u32>, on: bool) {
+        for v in verts {
+            if on && (v as usize) < self.positions.len() {
+                self.pins.insert(v);
+            } else {
+                self.pins.remove(&v);
+            }
+        }
+    }
+
     /// Forgets the seams whose edge is gone.
     pub fn drop_lost_seams(&mut self) {
         if self.seams.is_empty() {
@@ -197,9 +225,10 @@ impl Mesh {
         self.seams = left;
     }
 
-    /// Takes the seams of `from`, whose vertices are the first ones of this mesh. `cut` gives the
+    /// Takes the seams and pins of `from`, whose vertices are the first ones of this mesh. `cut` gives the
     /// new vertices along an edge that was cut, from its smaller vertex to the other.
-    pub(crate) fn follow_seams(&mut self, from: &Mesh, cut: impl Fn(EdgeKey) -> Vec<u32>) {
+    pub(crate) fn follow_marks(&mut self, from: &Mesh, cut: impl Fn(EdgeKey) -> Vec<u32>) {
+        self.pins.extend(&from.pins);
         for key in &from.seams {
             let mut last = key.0;
             for v in cut(*key).into_iter().chain([key.1]) {
@@ -209,11 +238,16 @@ impl Mesh {
         }
     }
 
-    fn move_seams(&mut self, to: impl Fn(u32) -> u32) {
+    fn move_marks(&mut self, to: impl Fn(u32) -> u32) {
         self.seams = std::mem::take(&mut self.seams)
             .into_iter()
             .map(|(a, b)| edge_key(to(a), to(b)))
             .filter(|(a, b)| a != b && *b != u32::MAX)
+            .collect();
+        self.pins = std::mem::take(&mut self.pins)
+            .into_iter()
+            .map(&to)
+            .filter(|v| *v != u32::MAX)
             .collect();
     }
 
@@ -424,6 +458,7 @@ impl Mesh {
         }
         let moved = other.seams.iter().map(|(a, b)| (a + base, b + base));
         self.seams.extend(moved);
+        self.pins.extend(other.pins.iter().map(|v| v + base));
         Ok(())
     }
 
@@ -432,6 +467,7 @@ impl Mesh {
         let mut out = Mesh {
             positions: self.positions.clone(),
             seams: self.seams.clone(),
+            pins: self.pins.clone(),
             ..Mesh::default()
         };
         for f in (0..self.face_count()).filter(|f| keep(*f)) {
@@ -464,7 +500,7 @@ impl Mesh {
         for v in &mut self.corners {
             *v = map[*v as usize];
         }
-        self.move_seams(|v| map.get(v as usize).copied().unwrap_or(u32::MAX));
+        self.move_marks(|v| map.get(v as usize).copied().unwrap_or(u32::MAX));
         map
     }
 
@@ -474,9 +510,10 @@ impl Mesh {
         let mut out = Mesh {
             positions: std::mem::take(&mut self.positions),
             seams: std::mem::take(&mut self.seams),
+            pins: std::mem::take(&mut self.pins),
             ..Mesh::default()
         };
-        out.move_seams(|v| map.get(v as usize).copied().unwrap_or(v));
+        out.move_marks(|v| map.get(v as usize).copied().unwrap_or(v));
         let mut verts: Vec<u32> = Vec::new();
         let mut uvs: Vec<Vec2> = Vec::new();
         for f in 0..self.face_count() {
@@ -557,54 +594,36 @@ impl Mesh {
         let areas: Vec<Vec3> = (0..self.face_count())
             .map(|f| self.face_area_vector(f))
             .collect();
+        let fans = Fans::new(self, |f| self.smooth[f]);
+        let cos = max_angle.clamp(0.0, std::f32::consts::PI).cos();
         let mut out = Vec::with_capacity(self.corners.len());
-        if self.smooth.iter().any(|s| *s) {
-            let cos = max_angle.clamp(0.0, std::f32::consts::PI).cos();
-            // The smooth faces around each vertex, packed.
-            let mut count = vec![0u32; self.positions.len() + 1];
-            for f in (0..self.face_count()).filter(|f| self.smooth[*f]) {
-                for v in self.face(f) {
-                    count[*v as usize + 1] += 1;
-                }
-            }
-            for i in 1..count.len() {
-                count[i] += count[i - 1];
-            }
-            let mut fill = count.clone();
-            let mut around = vec![0u32; count.last().copied().unwrap_or(0) as usize];
-            for f in (0..self.face_count()).filter(|f| self.smooth[*f]) {
-                for v in self.face(f) {
-                    let slot = &mut fill[*v as usize];
-                    around[*slot as usize] = f as u32;
-                    *slot += 1;
-                }
-            }
-            for f in 0..self.face_count() {
-                let own = areas[f].normalize_or_zero();
-                for v in self.face(f) {
-                    if !self.smooth[f] {
-                        out.push(own);
-                        continue;
-                    }
-                    let v = *v as usize;
-                    let mut sum = Vec3::ZERO;
-                    for g in &around[count[v] as usize..count[v + 1] as usize] {
-                        let a = areas[*g as usize];
-                        if a.normalize_or_zero().dot(own) >= cos - 1e-5 {
-                            sum += a;
-                        }
-                    }
-                    let n = sum.normalize_or_zero();
-                    out.push(if n == Vec3::ZERO { own } else { n });
-                }
-            }
-        } else {
-            for (f, a) in areas.iter().enumerate() {
-                let n = a.normalize_or_zero();
-                out.extend(std::iter::repeat_n(n, self.face(f).len()));
-            }
+        for f in 0..self.face_count() {
+            face_normals(self, &fans, cos, f, |g| areas[g], &mut out);
         }
         out
+    }
+
+    /// The same normals for one face only, added to `out`. `fans` holds the smooth faces.
+    pub fn normals_of(&self, fans: &Fans, max_angle: f32, f: usize, out: &mut Vec<Vec3>) {
+        if self.normals.len() == self.corners.len() {
+            out.extend_from_slice(&self.normals[self.range(f)]);
+            return;
+        }
+        let cos = max_angle.clamp(0.0, std::f32::consts::PI).cos();
+        face_normals(self, fans, cos, f, |g| self.face_area_vector(g), out);
+    }
+
+    /// Whether both have the same faces, on vertices of the same numbers, and differ at most in
+    /// where those are.
+    pub fn same_but_moved(&self, o: &Mesh) -> bool {
+        self.positions.len() == o.positions.len()
+            && self.starts == o.starts
+            && self.corners == o.corners
+            && self.uvs == o.uvs
+            && self.materials == o.materials
+            && self.smooth == o.smooth
+            && self.normals.is_empty()
+            && o.normals.is_empty()
     }
 
     /// The box around the vertices, or `None` for an empty mesh.

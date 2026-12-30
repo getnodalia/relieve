@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Materials and the pictures on them.
 
+use crate::nodes::Graph;
 use glam::{Vec2, Vec3};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -136,6 +137,9 @@ pub struct Material {
     pub emission_texture: Option<Texture>,
     /// Picture of baked shade (red). Kept for files; the renderer works shade out itself.
     pub occlusion_texture: Option<Texture>,
+    /// Steps that work parts of it out, in place of the numbers and pictures above.
+    #[serde(skip_serializing_if = "Graph::is_plain")]
+    pub nodes: Graph,
 }
 
 impl Default for Material {
@@ -168,6 +172,7 @@ impl Default for Material {
             normal_strength: 1.0,
             emission_texture: None,
             occlusion_texture: None,
+            nodes: Graph::default(),
         }
     }
 }
@@ -186,8 +191,16 @@ impl Material {
         .flatten()
     }
 
+    /// The pictures it needs, those of its nodes too.
+    pub fn images(&self) -> impl Iterator<Item = ImageId> + '_ {
+        self.textures()
+            .map(|t| t.image)
+            .chain(self.nodes.pictures())
+    }
+
     /// Brings every number into its range.
     pub fn tidy(&mut self) {
+        self.nodes.tidy();
         let unit = |v: &mut f32, or: f32| *v = if v.is_finite() { v.clamp(0.0, 1.0) } else { or };
         unit(&mut self.alpha, 1.0);
         unit(&mut self.metallic, 0.0);

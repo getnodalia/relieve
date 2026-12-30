@@ -88,6 +88,7 @@ fn holes<'a>(pattern: &str, text: &'a str) -> Option<Vec<&'a str>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use relieve_scene::nodes::{kinds, surface_sockets, Blend, Math, Socket};
     use std::collections::BTreeSet;
 
     /// Everything in quotes that looks like words for people: a capital and a small letter first.
@@ -161,6 +162,17 @@ mod tests {
         }
         for c in relieve_engine::commands() {
             all.insert(c.label.to_owned());
+        }
+        let ready = relieve_engine::READY.iter().map(|r| r.label);
+        let math = Math::ALL.iter().map(|x| x.2);
+        let blend = Blend::ALL.iter().map(|x| x.2);
+        let sockets = |s: &'static [Socket]| s.iter().map(|s| s.label);
+        all.extend(ready.chain(math).chain(blend).map(str::to_owned));
+        all.extend(sockets(surface_sockets()).map(str::to_owned));
+        for k in kinds() {
+            let words = [k.label, k.group].into_iter();
+            let words = words.chain(sockets(k.inputs)).chain(sockets(k.outputs));
+            all.extend(words.map(str::to_owned));
         }
         all
     }

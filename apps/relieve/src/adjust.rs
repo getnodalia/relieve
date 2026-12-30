@@ -111,6 +111,7 @@ pub fn fields(last: &Last) -> Vec<Field> {
         "mesh.merge" if p.get("distance").is_some() => {
             vec![f("distance", "Distance", size(), json!(0.001))]
         }
+        "mesh.remesh" => vec![f("detail", "Detail", Count(2, 512), json!(96))],
         "mesh.smooth" => vec![
             f(
                 "factor",
@@ -133,6 +134,10 @@ pub fn fields(last: &Last) -> Vec<Field> {
             Two(Number::new(-1e4..=1e4, 0.01, 3)),
             json!([1, 1]),
         )],
+        "uv.relax" => vec![
+            f("rounds", "Times", Count(1, 1000), json!(100)),
+            f("outline", "Keep the outline", Flag, json!(false)),
+        ],
         "uv.pack" => vec![
             f(
                 "margin",

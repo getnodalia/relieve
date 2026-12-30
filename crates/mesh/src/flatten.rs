@@ -213,12 +213,12 @@ fn across<'a>(
 }
 
 /// Which corners are one point of the map: those that joined edges tie together.
-struct Sheet {
+pub(crate) struct Sheet {
     point: Vec<u32>,
 }
 
 impl Sheet {
-    fn new(mesh: &Mesh, topo: &Topology, joined: &[bool]) -> Sheet {
+    pub fn new(mesh: &Mesh, topo: &Topology, joined: &[bool]) -> Sheet {
         fn root(up: &mut [u32], mut c: u32) -> u32 {
             while up[c as usize] != c {
                 up[c as usize] = up[up[c as usize] as usize];
@@ -395,7 +395,7 @@ fn open(
 
 /// A triangle of a chart: its points, itself laid flat, and the weight of the side across from
 /// each corner.
-struct Tri {
+pub(crate) struct Tri {
     p: [usize; 3],
     flat: [DVec2; 3],
     cot: [f64; 3],
@@ -467,49 +467,181 @@ fn keep_angles(
     )
 }
 
+/// A chart to lay flat: its points, and the triangles between them.
+pub(crate) struct Net {
+    /// The point of each corner of its faces, in order.
+    pub corners: Vec<usize>,
+    place: Vec<DVec3>,
+    pub tris: Vec<Tri>,
+    /// The sides nothing runs back along.
+    pub rim: Vec<(usize, usize)>,
+    /// The size of the surface. The triangles are of unit size, so that tolerances mean the same
+    /// for a ring and for a stadium.
+    pub unit: f64,
+}
+
+impl Net {
+    pub fn new(mesh: &Mesh, sheet: &Sheet, faces: &[usize]) -> Net {
+        let mut number: HashMap<u32, usize> = HashMap::new();
+        let mut place: Vec<DVec3> = Vec::new();
+        let mut corners = Vec::new();
+        let mut tris = Vec::new();
+        let mut turn: HashMap<(usize, usize), i32> = HashMap::new();
+        for f in faces {
+            let from = corners.len();
+            for c in mesh.range(*f) {
+                let next = place.len();
+                let i = *number.entry(sheet.point[c]).or_insert(next);
+                if i == next {
+                    place.push(mesh.positions()[mesh.corners()[c] as usize].as_dvec3());
+                }
+                corners.push(i);
+            }
+            let own = &corners[from..];
+            for i in 0..own.len() {
+                let (a, b) = (own[i], own[(i + 1) % own.len()]);
+                *turn.entry((a.min(b), a.max(b))).or_default() += if a < b { 1 } else { -1 };
+            }
+            mesh.triangles_of(*f, |t| tris.push(t.map(|i| own[i])));
+        }
+        let mut rim: Vec<(usize, usize)> = turn
+            .into_iter()
+            .filter(|(_, n)| *n != 0)
+            .map(|((a, b), n)| if n > 0 { (a, b) } else { (b, a) })
+            .collect();
+        rim.sort_unstable();
+        let (lo, hi) = place
+            .iter()
+            .fold((DVec3::MAX, DVec3::MIN), |(l, h), p| (l.min(*p), h.max(*p)));
+        let unit = (hi - lo).max_element().max(1e-30);
+        let tris = tris
+            .into_iter()
+            .filter(|p| p[0] != p[1] && p[1] != p[2] && p[2] != p[0])
+            .map(|p| laid(p, p.map(|i| place[i] / unit)))
+            .collect();
+        Net {
+            corners,
+            place,
+            tris,
+            rim,
+            unit,
+        }
+    }
+
+    /// How many points there are.
+    pub fn len(&self) -> usize {
+        self.place.len()
+    }
+
+    /// The area of the surface, and the signed one it takes in a map.
+    pub fn areas(&self, x: &[DVec2]) -> (f64, f64) {
+        let whole = self.tris.iter().map(|t| t.area).sum();
+        (whole, self.tris.iter().map(|t| spread(t, x)).sum())
+    }
+
+    /// The system that joins triangles again. Points that are `held` are only themselves in it.
+    fn joints(&self, held: &[bool]) -> Symmetric {
+        let is = |i: u32| held.get(i as usize) == Some(&true);
+        let mut all = Vec::with_capacity(self.tris.len() * 12 + self.len());
+        for (i, j, w) in ties(&self.tris) {
+            for (a, b, w) in [(i, i, w), (j, j, w), (i, j, -w), (j, i, -w)] {
+                if !is(a) && !is(b) {
+                    all.push((a, b, w));
+                }
+            }
+        }
+        all.extend((0..self.len() as u32).map(|i| (i, i, if is(i) { 1.0 } else { HELD })));
+        Symmetric::new(self.len(), all)
+    }
+
+    /// Evens out the sizes: every triangle turned rigidly, then all joined again, `rounds` times
+    /// or until a round takes off less than `enough` of what is left. Points that are `held` stay.
+    /// `may` says whether as many triangles may lie turned over as a round would leave.
+    pub fn even(
+        &self,
+        x: &mut Vec<DVec2>,
+        held: &[bool],
+        by: Option<Vec<u32>>,
+        (rounds, enough): (u32, f64),
+        may: impl Fn(usize, usize) -> bool,
+    ) {
+        if rounds == 0 {
+            return;
+        }
+        let m = self.joints(held);
+        let by = by.unwrap_or_else(|| order(&m));
+        let Some(joint) = Factor::new(&m, by, MOST) else {
+            return;
+        };
+        let is = |i: usize| held.get(i) == Some(&true);
+        let whole: f64 = self.tris.iter().map(|t| t.area).sum();
+        let mut b = vec![DVec2::ZERO; self.len()];
+        let mut last = f64::MAX;
+        let mut over = self.turned(x);
+        let along = |b: &[DVec2], f: fn(&DVec2) -> f64| b.iter().map(f).collect::<Vec<f64>>();
+        for _ in 0..rounds {
+            // What holds points no triangle weighs down holds them where they are.
+            for (b, x) in b.iter_mut().zip(x.iter()) {
+                *b = *x * HELD;
+            }
+            let mut off = 0.0;
+            for t in &self.tris {
+                let (r, bad) = rigid(t, x);
+                off += bad;
+                for i in 0..3 {
+                    let (j, k) = ((i + 1) % 3, (i + 2) % 3);
+                    let d = r.rotate(t.flat[j] - t.flat[k]) * (t.cot[i] * 0.5);
+                    let (j, k) = (t.p[j], t.p[k]);
+                    b[j] += d;
+                    b[k] -= d;
+                    if is(j) != is(k) {
+                        let (free, still) = if is(k) { (j, k) } else { (k, j) };
+                        b[free] += x[still] * (t.cot[i] * 0.5);
+                    }
+                }
+            }
+            if off < whole * 1e-9 || off > last * (1.0 - enough) {
+                break;
+            }
+            last = off;
+            for i in (0..x.len()).filter(|i| is(*i)) {
+                b[i] = x[i];
+            }
+            let (one, two) = (
+                joint.solve(&along(&b, |p| p.x)),
+                joint.solve(&along(&b, |p| p.y)),
+            );
+            let to: Vec<DVec2> = one.into_iter().zip(two).map(DVec2::from).collect();
+            // Only as far as no triangle turns over.
+            let step = [1.0, 0.5, 0.25, 0.1].into_iter().find_map(|t| {
+                let next: Vec<DVec2> = x.iter().zip(&to).map(|(a, b)| a.lerp(*b, t)).collect();
+                let turned = self.turned(&next);
+                may(turned, over).then_some((next, turned))
+            });
+            match step {
+                Some(next) => (*x, over) = next,
+                None => break,
+            }
+        }
+    }
+
+    /// How many triangles lie turned over.
+    fn turned(&self, x: &[DVec2]) -> usize {
+        self.tris.iter().filter(|t| spread(t, x) <= 0.0).count()
+    }
+}
+
 /// The flat place of each corner of these faces, in order, with how far it is off and its area.
 fn flatten(mesh: &Mesh, sheet: &Sheet, faces: &[usize], rounds: u32) -> (Vec<DVec2>, f64, f64) {
-    let mut number: HashMap<u32, usize> = HashMap::new();
-    let mut place: Vec<DVec3> = Vec::new();
-    let mut corners = Vec::new();
-    let mut tris = Vec::new();
-    let mut turn: HashMap<(usize, usize), i32> = HashMap::new();
-    for f in faces {
-        let from = corners.len();
-        for c in mesh.range(*f) {
-            let next = place.len();
-            let i = *number.entry(sheet.point[c]).or_insert(next);
-            if i == next {
-                place.push(mesh.positions()[mesh.corners()[c] as usize].as_dvec3());
-            }
-            corners.push(i);
-        }
-        let own = &corners[from..];
-        for i in 0..own.len() {
-            let (a, b) = (own[i], own[(i + 1) % own.len()]);
-            *turn.entry((a.min(b), a.max(b))).or_default() += if a < b { 1 } else { -1 };
-        }
-        mesh.triangles_of(*f, |t| tris.push(t.map(|i| own[i])));
-    }
-    // The rim: the sides nothing runs back along.
-    let mut rim: Vec<(usize, usize)> = turn
-        .into_iter()
-        .filter(|(_, n)| *n != 0)
-        .map(|((a, b), n)| if n > 0 { (a, b) } else { (b, a) })
-        .collect();
-    rim.sort_unstable();
-    let n = place.len();
-    // Unit size, so that tolerances mean the same for a ring and for a stadium.
-    let (lo, hi) = place
-        .iter()
-        .fold((DVec3::MAX, DVec3::MIN), |(l, h), p| (l.min(*p), h.max(*p)));
-    let unit = (hi - lo).max_element().max(1e-30);
-    let tris: Vec<Tri> = tris
-        .into_iter()
-        .filter(|p| p[0] != p[1] && p[1] != p[2] && p[2] != p[0])
-        .map(|p| laid(p, p.map(|i| place[i] / unit)))
-        .collect();
-
+    let net = Net::new(mesh, sheet, faces);
+    let Net {
+        place,
+        tris,
+        rim,
+        unit,
+        ..
+    } = &net;
+    let (n, unit) = (net.len(), *unit);
     let normal: DVec3 = faces
         .iter()
         .map(|f| mesh.face_area_vector(*f).as_dvec3())
@@ -522,13 +654,7 @@ fn flatten(mesh: &Mesh, sheet: &Sheet, faces: &[usize], rounds: u32) -> (Vec<DVe
         .iter()
         .map(|p| DVec2::new(p.dot(right), p.dot(up)) / unit)
         .collect();
-    let mut all: Vec<(u32, u32, f64)> = Vec::with_capacity(tris.len() * 12 + n);
-    for (i, j, w) in ties(&tris) {
-        all.extend([(i, i, w), (j, j, w), (i, j, -w), (j, i, -w)]);
-    }
-    all.extend((0..n as u32).map(|i| (i, i, HELD)));
-    let m = Symmetric::new(n, all);
-    let by = order(&m);
+    let by = order(&net.joints(&[]));
     let mut x = start.clone();
     // Two far points hold the chart: without them it could shrink to nothing.
     let edge = |from: DVec3| {
@@ -542,68 +668,29 @@ fn flatten(mesh: &Mesh, sheet: &Sheet, faces: &[usize], rounds: u32) -> (Vec<DVe
     };
     let one = edge(place.first().copied().unwrap_or_default());
     let two = edge(place.get(one).copied().unwrap_or_default());
-    if one != two && !is_flat(&tris, &start) {
+    if one != two && !is_flat(tris, &start) {
         let far = DVec2::new(place[one].distance(place[two]) / unit, 0.0);
         let ends = [(one, DVec2::ZERO), (two, far)];
-        if let Some(good) = keep_angles(n, &tris, &rim, ends, &by) {
+        if let Some(good) = keep_angles(n, tris, rim, ends, &by) {
             x = good;
         }
     }
-    let whole: f64 = tris.iter().map(|t| t.area).sum();
-    let covers: f64 = tris.iter().map(|t| spread(t, &x)).sum();
+    let (whole, covers) = net.areas(&x);
     let s = (whole / covers).sqrt();
     if s.is_finite() && s > 0.0 {
         x.iter_mut().for_each(|p| *p *= s);
     } else {
         x = start;
     }
-
-    let turned = |x: &[DVec2]| tris.iter().filter(|t| spread(t, x) <= 0.0).count();
     // A map without folds stays so. One that has some may trade them for better sizes.
-    let over = match turned(&x) {
+    let over = match net.turned(&x) {
         0 => 0,
         n => n.max(tris.len() / 50),
     };
-    let mut b = vec![DVec2::ZERO; n];
-    let mut last = f64::MAX;
-    let joint = (rounds > 0).then(|| Factor::new(&m, by, MOST)).flatten();
-    let along = |b: &[DVec2], f: fn(&DVec2) -> f64| b.iter().map(f).collect::<Vec<f64>>();
-    for _ in 0..rounds {
-        let Some(joint) = &joint else { break };
-        b.fill(DVec2::ZERO);
-        let mut off = 0.0;
-        for t in &tris {
-            let (r, bad) = rigid(t, &x);
-            off += bad;
-            for i in 0..3 {
-                let (j, k) = ((i + 1) % 3, (i + 2) % 3);
-                let d = r.rotate(t.flat[j] - t.flat[k]) * (t.cot[i] * 0.5);
-                b[t.p[j]] += d;
-                b[t.p[k]] -= d;
-            }
-        }
-        if off < whole * 1e-9 || off > last * 0.995 {
-            break;
-        }
-        last = off;
-        let (one, two) = (
-            joint.solve(&along(&b, |p| p.x)),
-            joint.solve(&along(&b, |p| p.y)),
-        );
-        let to: Vec<DVec2> = one.into_iter().zip(two).map(DVec2::from).collect();
-        // Only as far as no triangle turns over.
-        let step = [1.0, 0.5, 0.25, 0.1].into_iter().find_map(|t| {
-            let next: Vec<DVec2> = x.iter().zip(&to).map(|(a, b)| a.lerp(*b, t)).collect();
-            (turned(&next) <= over).then_some(next)
-        });
-        match step {
-            Some(next) => x = next,
-            None => break,
-        }
-    }
+    net.even(&mut x, &[], Some(by), (rounds, 0.005), |now, _| now <= over);
     let bad = tris.iter().map(|t| stretch(t, &x) * t.area).sum::<f64>();
     (
-        corners.iter().map(|i| x[*i] * unit).collect(),
+        net.corners.iter().map(|i| x[*i] * unit).collect(),
         bad * unit * unit,
         whole * unit * unit,
     )

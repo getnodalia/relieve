@@ -14,10 +14,14 @@ pub enum Ask {
     Export,
     /// A picture for this slot of the material.
     Picture(&'static str),
+    /// A picture for this node of this material.
+    Node(u32, u32),
     /// A picture to light the scene with.
     Sky,
     /// Where the render goes.
     Render,
+    /// The folder of an Orbe project to send the model to.
+    OrbeProject,
 }
 
 /// Answers with a file, or with nothing if the person thought better of it.
@@ -40,11 +44,12 @@ pub fn ask(
         Ask::Export => models
             .iter()
             .fold(d, |d, m| d.add_filter(m.to_uppercase(), &[*m])),
-        Ask::Picture(_) => d.add_filter(tr("Pictures"), &["png", "jpg", "jpeg"]),
+        Ask::Picture(_) | Ask::Node(..) => d.add_filter(tr("Pictures"), &["png", "jpg", "jpeg"]),
         Ask::Sky => d.add_filter(tr("Pictures"), &["hdr", "exr", "png", "jpg", "jpeg"]),
         Ask::Render => d
             .add_filter("PNG", &["png"])
             .add_filter("OpenEXR", &["exr"]),
+        Ask::OrbeProject => d.set_title(tr("Folder of an Orbe project")),
     };
     if let Some(dir) = near.filter(|p| p.is_dir()) {
         d = d.set_directory(dir);
@@ -53,7 +58,12 @@ pub fn ask(
     if saves {
         d = d.set_file_name(name);
     }
-    let show = move || if saves { d.save_file() } else { d.pick_file() };
+    let folder = what == Ask::OrbeProject;
+    let show = move || match (saves, folder) {
+        (true, _) => d.save_file(),
+        (_, true) => d.pick_folder(),
+        _ => d.pick_file(),
+    };
     // Apple's dialogs only work on the main thread.
     if cfg!(target_os = "macos") {
         let _ = tell.send(show());

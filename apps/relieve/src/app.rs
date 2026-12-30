@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The window: its state, what goes where, and how keys, menus and buttons become commands.
 
+use crate::baking::Baking;
+use crate::brush::Brushes;
 use crate::chrome;
 use crate::control::Control;
 use crate::dialogs::{Dialog, Render};
 use crate::gesture::Gesture;
+use crate::graph::GraphView;
 use crate::i18n::{self, said, tr, trf};
 use crate::map::MapView;
 use crate::menu;
@@ -20,12 +23,13 @@ use crate::view::{gesture_of, Shade, ViewState};
 use crate::widgets as w;
 use egui::{
     pos2, vec2, Align, Align2, Color32, CornerRadius, Event, Key, Layout, Margin, Modifiers, Rect,
-    RichText, Sense, TextureHandle, Ui, UiBuilder,
+    RichText, Sense, Ui, UiBuilder,
 };
 use nodalia_theme::creator::{self as cr, layout::GAP, Look};
 use nodalia_theme::engineering::preferences;
 use nodalia_theme::for_egui::color;
-use relieve_engine::{Mode, Session};
+use relieve_engine::{is_orbe_project, send_to_orbe, write_out, Baked, Mode, Session};
+use relieve_io::ExportOptions;
 use relieve_mesh::SelectMode;
 use relieve_scene::{ObjectId, ObjectKind};
 use relieve_viewport::Side;
@@ -58,9 +62,19 @@ const TOOLS: [(Tool, &str, &str); 5] = [
 ];
 
 /// How the window is arranged for a kind of work.
-const WORK: [&str; 4] = ["Modelling", "Textures", "Materials", "Rendering"];
+const WORK: [&str; 5] = [
+    "Modelling",
+    "Sculpting",
+    "Textures",
+    "Materials",
+    "Rendering",
+];
+/// The one with the brushes.
+const CLAY: usize = 1;
 /// The one with the texture map open.
-const MAPS: usize = 1;
+const MAPS: usize = 2;
+/// The one with the nodes open.
+pub const LOOKS: usize = 3;
 
 /// What goes on once the scene that is open can go.
 #[derive(Clone, Debug, PartialEq)]
@@ -78,12 +92,23 @@ struct Toast {
 
 type Opened = Result<Session, String>;
 
+/// What came of work on another thread.
+enum Worked {
+    /// What the file could not keep.
+    Exported(Result<Vec<String>, String>),
+    Baked(Result<Box<Baked>, String>),
+    /// What an Orbe project did not get in full.
+    Sent(Result<Vec<String>, String>),
+}
+
 pub struct App {
     ctx: egui::Context,
     pub session: Session,
     pub ev: relieve_scene::Evaluator,
     pub view: ViewState,
     pub map: MapView,
+    pub graph: GraphView,
+    pub brush: Brushes,
     pub settings: Settings,
     pub folder: Option<PathBuf>,
     pub tool: Tool,
@@ -115,13 +140,18 @@ pub struct App {
     work: usize,
     /// How much of the middle the texture map takes.
     split: f32,
+    /// How much of the middle the view takes above the nodes.
+    level: f32,
     asking: Option<(Ask, Receiver<Option<PathBuf>>)>,
     loading: Option<(PathBuf, Receiver<Opened>)>,
+    /// Work on another thread, and what to say meanwhile.
+    working: Option<(String, Receiver<Worked>)>,
+    /// What the window for making pictures asks for, and is making.
+    pub baking: Baking,
     /// A value that is being dragged, to keep once it is let go.
     pending: Option<(&'static str, Value)>,
     toasts: Vec<Toast>,
     leaving: bool,
-    logo: Option<TextureHandle>,
     rescue: Rescue,
     side: f32,
     tree: f32,
@@ -147,9 +177,10 @@ pub fn dress(ctx: &egui::Context, s: &Settings) {
     ctx.set_zoom_factor(s.zoom);
 }
 
-/// The logo, or a mark while there is none.
-pub fn draw_logo(p: &egui::Painter, r: Rect, logo: Option<&TextureHandle>) {
-    if let Some(t) = logo {
+/// The app icon, made at the size it is shown so its small drawing stays sharp.
+pub fn draw_logo(p: &egui::Painter, r: Rect) {
+    use nodalia_app_icon::{apps::RELIEVE, texture, Style};
+    if let Some(t) = texture(p.ctx(), &RELIEVE, Style::Face, r.width()) {
         let full = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
         p.image(t.id(), r, full, Color32::WHITE);
     }
@@ -195,14 +226,18 @@ impl App {
             opener: start.opener,
             updates: Updates::new(ctx, look),
             map: MapView::default(),
+            graph: GraphView::default(),
+            brush: Brushes::default(),
             split: 0.5,
+            level: 0.45,
             work: 0,
             asking: None,
             loading: None,
+            working: None,
+            baking: Baking::default(),
             pending: None,
             toasts: Vec::new(),
             leaving: false,
-            logo: None,
             rescue: Rescue::new(folder.as_deref()),
             side: 292.0,
             tree: 300.0,
@@ -227,17 +262,6 @@ impl App {
             None => {}
         }
         app
-    }
-
-    pub fn logo(&mut self, ctx: &egui::Context) -> Option<TextureHandle> {
-        if self.logo.is_none() {
-            let (rgba, size) = crate::assets::icon()?;
-            let img = egui::ColorImage::from_rgba_unmultiplied(size, &rgba);
-            let how =
-                egui::TextureOptions::LINEAR.with_mipmap_mode(Some(egui::TextureFilter::Linear));
-            self.logo = Some(ctx.load_texture("logo", img, how));
-        }
-        self.logo.clone()
     }
 
     /// The name of the document.
@@ -270,15 +294,24 @@ impl App {
 
     /// Runs a command, and tells the person what went wrong if it did.
     pub fn run(&mut self, id: &str, params: &Value) {
+        let _ = self.done(id, params);
+    }
+
+    /// The same, with what it gives back if it could be done.
+    pub fn done(&mut self, id: &str, params: &Value) -> Option<Value> {
         self.settle();
         self.finish(false);
         match self.session.execute(id, params) {
-            Ok(_) => {
+            Ok(v) => {
                 for t in std::mem::take(&mut self.session.warnings).iter().take(3) {
                     self.fail(t);
                 }
+                Some(v)
             }
-            Err(e) => self.fail(&e.0),
+            Err(e) => {
+                self.fail(&e.0);
+                None
+            }
         }
     }
 
@@ -325,8 +358,12 @@ impl App {
     /// Does what a key, a menu or a button asks for, asking the person for what is missing.
     pub fn start(&mut self, id: &'static str) {
         self.settle();
-        if self.map_takes(id) {
+        if self.map_takes(id) || self.graph_takes(id) {
             return;
+        }
+        // Its parts are not for the brushes.
+        if id == "mode.toggle" && self.brush.open {
+            self.arrange(0);
         }
         let ctx = self.ctx.clone();
         if let Some(kind) = gesture_of(id) {
@@ -353,6 +390,12 @@ impl App {
             "file.save" | "ui.saveAs" => self.ask(&ctx, Ask::Save),
             "file.import" => self.ask(&ctx, Ask::Import),
             "file.export" => self.ask(&ctx, Ask::Export),
+            "file.sendToOrbe" => match self.settings.orbe.clone() {
+                Some(p) if is_orbe_project(&p) => self.send_to_orbe(p),
+                _ => self.ask(&ctx, Ask::OrbeProject),
+            },
+            "ui.sendToOrbeElsewhere" => self.ask(&ctx, Ask::OrbeProject),
+            id if id.starts_with("object.bake") => self.ask_baking(id),
             "render.image" => self.render_picture(&ctx),
             "ui.home" => self.at_home = true,
             "ui.preferences" => self.dialog = Some(Dialog::Preferences),
@@ -363,6 +406,7 @@ impl App {
             "ui.subtract" => self.run("object.boolean", &json!({ "operation": "difference" })),
             "ui.intersect" => self.run("object.boolean", &json!({ "operation": "intersection" })),
             "ui.clearSeam" => self.run("uv.markSeam", &json!({ "clear": true })),
+            "ui.clearPin" => self.run("uv.pin", &json!({ "clear": true })),
             "ui.shadeFlat" => self.run("object.shade", &json!({ "smooth": false })),
             id => self.run(id, &Value::Null),
         }
@@ -589,6 +633,15 @@ impl App {
                 }
             }
         }
+        if let Some((_, rx)) = &self.working {
+            match rx.try_recv() {
+                Err(TryRecvError::Empty) => {}
+                got => {
+                    self.working = None;
+                    self.worked(got.ok());
+                }
+            }
+        }
         if let Some((path, rx)) = &self.loading {
             let got = match rx.try_recv() {
                 Err(TryRecvError::Empty) => return,
@@ -614,6 +667,70 @@ impl App {
         }
     }
 
+    /// Does something that takes a while on another thread, one thing at a time.
+    fn work(&mut self, says: String, how: impl FnOnce() -> Worked + Send + 'static) {
+        if self.working.is_some() {
+            return self.tell(tr("Something else is still being done"), true);
+        }
+        self.settle();
+        let (tell, answer) = channel();
+        let ctx = self.ctx.clone();
+        // If it breaks or gets no thread the sender is dropped, and that is told as a failure.
+        let run = move || {
+            let _ = tell.send(how());
+            ctx.request_repaint();
+        };
+        let _ = std::thread::Builder::new().name("work".into()).spawn(run);
+        self.working = Some((says, answer));
+    }
+
+    /// Makes pictures with one of the commands for it.
+    pub fn bake(&mut self, id: &str, params: &Value) {
+        if self.working.is_some() {
+            return self.tell(tr("Something else is still being done"), true);
+        }
+        self.settle();
+        let job = match self.session.baking(id, params) {
+            Ok(j) => j,
+            Err(e) => return self.fail(&e.0),
+        };
+        self.baking.watch = Some(job.watch.clone());
+        let work = move || Worked::Baked(job.run().map(Box::new).map_err(|e| e.0));
+        self.work(tr("Making pictures…"), work);
+    }
+
+    fn worked(&mut self, what: Option<Worked>) {
+        let asked = self.baking.watch.take().is_some();
+        if let Some(Worked::Baked(done)) = &what {
+            // Who stopped it knows.
+            if !asked {
+                return;
+            }
+            if done.is_ok() && self.dialog == Some(Dialog::Bake) {
+                self.dialog = None;
+            }
+        }
+        let (warnings, good) = match what {
+            Some(Worked::Exported(Ok(w))) => (w, tr("Exported")),
+            Some(Worked::Baked(Ok(b))) => match self.session.take_baked(*b) {
+                Ok(_) => (
+                    std::mem::take(&mut self.session.warnings),
+                    tr("The pictures are ready"),
+                ),
+                Err(e) => return self.fail(&e.0),
+            },
+            Some(Worked::Sent(Ok(w))) => (w, tr("Sent to Orbe")),
+            Some(Worked::Exported(Err(e)) | Worked::Sent(Err(e)) | Worked::Baked(Err(e))) => {
+                return self.fail(&e)
+            }
+            None => return self.fail("this could not be done; the scene is as it was"),
+        };
+        self.tell(good, false);
+        for t in warnings.iter().take(2) {
+            self.fail(t);
+        }
+    }
+
     fn picked(&mut self, what: Ask, path: PathBuf) {
         let text = path.to_string_lossy().into_owned();
         // Some dialogs do not add the ending.
@@ -636,18 +753,25 @@ impl App {
                 self.opened = true;
             }
             Ask::Export => {
-                let p = ended("glb").to_string_lossy().into_owned();
-                let before = self.toasts.len();
-                self.run(
-                    "file.export",
-                    &json!({ "path": p, "scale": self.file_scale(Path::new(&p)) }),
-                );
-                if self.toasts.len() == before {
-                    self.tell(tr("Exported"), false);
-                }
+                let p = ended("glb");
+                let options = ExportOptions {
+                    scale: self.file_scale(&p) as f32,
+                    ..ExportOptions::default()
+                };
+                let scene = self.session.scene().clone();
+                let work = move || {
+                    let done = write_out(&scene, &p, &options, 1024);
+                    Worked::Exported(done.map(|d| d.1).map_err(|e| e.0))
+                };
+                self.work(tr("Exporting…"), work);
             }
+            Ask::OrbeProject => self.send_to_orbe(path),
             Ask::Picture(slot) => {
                 self.run("material.picture", &json!({ "slot": slot, "path": text }));
+            }
+            Ask::Node(material, node) => {
+                let p = json!({ "material": material, "node": node, "path": text });
+                self.run("node.picture", &p);
             }
             Ask::Sky => {
                 self.run("world.picture", &json!({ "path": text }));
@@ -657,6 +781,33 @@ impl App {
                 Err(e) => self.fail(&e),
             },
         }
+    }
+
+    /// Writes the model into a project of Orbe, and remembers the project for the next time.
+    fn send_to_orbe(&mut self, project: PathBuf) {
+        if !is_orbe_project(&project) {
+            return self.fail(&tr("That folder is not an Orbe project"));
+        }
+        if self.settings.orbe.as_ref() != Some(&project) {
+            self.settings.orbe = Some(project.clone());
+            self.save_settings();
+        }
+        let scene = self.session.scene().clone();
+        let document = self.session.path.clone();
+        let name = self.title();
+        let work = move || {
+            let done = send_to_orbe(
+                &scene,
+                document.as_deref(),
+                &project,
+                &name,
+                Vec::new(),
+                1024,
+                false,
+            );
+            Worked::Sent(done.map(|d| d.warnings).map_err(|e| e.0))
+        };
+        self.work(tr("Exporting…"), work);
     }
 
     pub fn save_settings(&mut self) {
@@ -734,8 +885,11 @@ impl App {
                         "preferences" => Some(Dialog::Preferences),
                         "shortcuts" => Some(Dialog::Shortcuts),
                         "about" => Some(Dialog::About),
+                        "bake" => Some(Dialog::Bake),
                         _ => {
-                            return Err("“dialog” is preferences, shortcuts, about or empty".into())
+                            return Err(
+                                "“dialog” is preferences, shortcuts, about, bake or empty".into()
+                            )
                         }
                     }
                 }
@@ -749,6 +903,11 @@ impl App {
                     if let Some(t) = crate::properties::TABS.get(i) {
                         self.tab = t.0;
                     }
+                }
+                "brush" => self.brush.on = (number()? as usize).min(7),
+                "brushSize" => {
+                    self.brush.size = number()?;
+                    self.brush.resize(1.0);
                 }
                 "yaw" => self.view.eye.yaw = number()?.to_radians(),
                 "pitch" => self.view.eye.pitch = number()?.to_radians().clamp(-1.57, 1.57),
@@ -771,10 +930,13 @@ impl App {
         Ok(Value::Null)
     }
 
-    fn arrange(&mut self, work: usize) {
+    pub fn arrange(&mut self, work: usize) {
         self.work = work;
         self.map_end(false);
         self.map.open = false;
+        self.graph.open = false;
+        self.brush_end(false);
+        self.brush.open = false;
         let camera = self.session.scene().camera.is_some();
         match work {
             0 => {
@@ -782,14 +944,24 @@ impl App {
                 self.view.by_camera = false;
                 self.tab = Tab::Object;
             }
+            CLAY => {
+                self.finish(false);
+                if matches!(self.session.mode(), Mode::Edit(_)) {
+                    self.run("mode.toggle", &Value::Null);
+                }
+                self.view.shade = Shade::Solid;
+                self.view.by_camera = false;
+                self.brush.open = true;
+            }
             MAPS => {
                 self.view.shade = Shade::Material;
                 self.view.by_camera = false;
                 self.map_enter();
             }
-            2 => {
+            LOOKS => {
                 self.view.shade = Shade::Material;
                 self.view.by_camera = false;
+                self.graph.open = true;
                 self.tab = Tab::Material;
             }
             _ => {
@@ -813,6 +985,9 @@ impl App {
         if self.map.is_working() {
             return self.map_keys(ctx);
         }
+        if self.brush.is_working() {
+            return self.brush_keys(ctx);
+        }
         let typing = ctx.egui_wants_keyboard_input();
         let events = ctx.input(|i| i.events.clone());
         for e in events {
@@ -823,7 +998,9 @@ impl App {
                     repeat,
                     modifiers,
                     ..
-                } if !repeat || key == Key::Z => (key, modifiers),
+                } if !repeat || matches!(key, Key::Z | Key::OpenBracket | Key::CloseBracket) => {
+                    (key, modifiers)
+                }
                 // The system takes these keys for the clipboard.
                 Event::Cut => (Key::X, Modifiers::COMMAND),
                 _ => continue,
@@ -835,6 +1012,11 @@ impl App {
             }
             if key == Key::Escape && self.tool == Tool::Measure {
                 self.view.ruler.points.clear();
+                continue;
+            }
+            if self.brush.open && matches!(key, Key::OpenBracket | Key::CloseBracket) {
+                let more = key == Key::CloseBracket;
+                self.brush.resize(if more { 1.15 } else { 1.0 / 1.15 });
                 continue;
             }
             if let Some(id) = self.id_for(key, mods) {
@@ -1010,7 +1192,6 @@ impl App {
                 _ => room.max.x -= chrome::CONTROLS_WIDTH + GAP,
             }
         }
-        let logo = self.logo(ui.ctx());
         let mut left = ui.new_child(
             UiBuilder::new()
                 .max_rect(room)
@@ -1022,11 +1203,9 @@ impl App {
             self.at_home = true;
         }
         left.add_space(6.0);
-        if logo.is_some() {
-            let (r, _) = left.allocate_exact_size(vec2(22.0, 22.0), Sense::hover());
-            draw_logo(left.painter(), r, logo.as_ref());
-            left.add_space(4.0);
-        }
+        let (r, _) = left.allocate_exact_size(vec2(22.0, 22.0), Sense::hover());
+        draw_logo(left.painter(), r);
+        left.add_space(4.0);
         let name = if self.at_home {
             "Relieve".to_owned()
         } else {
@@ -1075,6 +1254,17 @@ impl App {
                     self.arrange(i);
                 }
             }
+        } else if used + 170.0 < right {
+            // In a small window, a list of them.
+            let one = Rect::from_min_size(pos2(used + 12.0, mid.top()), vec2(150.0, BAR));
+            let mut list = ui.new_child(
+                UiBuilder::new()
+                    .max_rect(one)
+                    .layout(Layout::left_to_right(Align::Center)),
+            );
+            if let Some(i) = w::pick(&mut list, look, "work", &names, self.work) {
+                self.arrange(i);
+            }
         }
         let mut end = ui.new_child(
             UiBuilder::new()
@@ -1089,7 +1279,7 @@ impl App {
         let (undo, redo) = self.session.history();
         for (id, icon, what) in [("edit.redo", "redo", redo), ("edit.undo", "undo", undo)] {
             let says = match what {
-                Some(w) => format!("{}: {}", tr(menu_word(id)), tr(w)),
+                Some(w) => format!("{}: {}", tr(menu_word(id)), tr(w).trim_end_matches('…')),
                 None => tr(menu_word(id)),
             };
             end.add_enabled_ui(what.is_some(), |ui| {
@@ -1103,7 +1293,7 @@ impl App {
     fn hamburger(&mut self, ui: &mut Ui, look: &Look) {
         let r = w::tool(ui, look, "menu", &tr("Menu"), false, 30.0);
         egui::Popup::menu(&r).show(|ui| {
-            ui.set_min_width(230.0);
+            ui.set_width(250.0);
             ui.spacing_mut().item_spacing.y = 1.0;
             for (id, icon) in [
                 ("file.new", "plus"),
@@ -1170,14 +1360,23 @@ impl App {
                 if m == "Add" {
                     return self.add_menu(ui, look);
                 }
-                ui.set_min_width(250.0);
                 ui.spacing_mut().item_spacing.y = 0.0;
-                for it in menu::items(m) {
-                    if it.apart {
-                        w::menu_line(ui, look);
-                    }
-                    self.menu_command(ui, look, it.id);
-                }
+                let list = menu::items(m);
+                w::menu_wide(ui, list.iter().map(|i| i.label.as_str()), true);
+                // In a low window the longest one has to scroll.
+                let tall = ui.ctx().content_rect().height() - row.bottom() - 24.0;
+                let tall = tall.max(120.0);
+                egui::ScrollArea::vertical()
+                    .max_height(tall)
+                    .min_scrolled_height(tall)
+                    .show(ui, |ui| {
+                        for it in list {
+                            if it.apart {
+                                w::menu_line(ui, look);
+                            }
+                            self.menu_command(ui, look, it.id);
+                        }
+                    });
             });
         }
     }
@@ -1212,6 +1411,18 @@ impl App {
             let gap = Rect::from_min_max(left.right_top(), right.left_bottom());
             let d = drag(ui, gap, "split", egui::CursorIcon::ResizeHorizontal).x;
             self.split = (self.split + d / view.width().max(1.0)).clamp(0.25, 0.75);
+        } else if self.graph.open {
+            let mid = view.top() + view.height() * self.level;
+            let (top, low) = view.split_top_bottom_at_y(mid);
+            let (top, low) = (
+                top.with_max_y(mid - GAP / 2.0),
+                low.with_min_y(mid + GAP / 2.0),
+            );
+            self.show_view(ui, look, top);
+            self.show_graph(ui, look, low);
+            let gap = Rect::from_min_max(top.left_bottom(), low.right_top());
+            let d = drag(ui, gap, "level", egui::CursorIcon::ResizeVertical).y;
+            self.level = (self.level + d / view.height().max(1.0)).clamp(0.2, 0.8);
         } else {
             self.show_view(ui, look, view);
         }
@@ -1240,6 +1451,9 @@ impl App {
         ui.set_clip_rect(rail);
         let ui = &mut ui;
         ui.spacing_mut().item_spacing.y = 4.0;
+        if self.brush.open {
+            return self.brush_rail(ui, look);
+        }
         for (t, says, icon) in TOOLS {
             if w::tool(ui, look, icon, &tr(says), self.tool == t, 34.0).clicked() {
                 self.tool = t;
@@ -1297,8 +1511,12 @@ impl App {
             tr("Click to keep it, Esc to leave it as it was. X and Y for a direction, or type an amount.")
         } else if self.gesture.is_some() {
             tr("Click to keep it, Esc to leave it as it was. X, Y and Z for an axis, or type an amount.")
+        } else if self.brush.open {
+            tr("Drag to sculpt. Shift smooths, Ctrl does the opposite, [ and ] change the size. Alt turns the view.")
         } else if self.map.open && matches!(self.session.mode(), Mode::Edit(_)) {
-            tr("Over the map: drag a piece to move it, G moves, R turns, S scales. U unwraps again.")
+            tr("Over the map: drag a piece to move it, G moves, R turns, S scales, P pins. U unwraps again.")
+        } else if self.graph.open && self.pointer().is_some_and(|p| self.graph.rect.contains(p)) {
+            tr("Drag from a dot to link nodes, to nothing to add one. Drag a number to change it. X deletes.")
         } else if matches!(self.session.mode(), Mode::Edit(_)) {
             tr("E extrudes, I insets, Ctrl+B bevels, Ctrl+R cuts a loop. Tab goes back to objects.")
         } else {
@@ -1367,6 +1585,10 @@ impl App {
         if let Some((path, _)) = &self.loading {
             let name = path.file_name().unwrap_or_default().to_string_lossy();
             all.push((trf("Opening {}…", &[&name]), false));
+        }
+        let shown = self.dialog == Some(Dialog::Bake);
+        if let Some((says, _)) = self.working.as_ref().filter(|_| !shown) {
+            all.push((says.clone(), false));
         }
         if all.is_empty() {
             return;

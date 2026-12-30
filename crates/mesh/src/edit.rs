@@ -328,6 +328,7 @@ pub fn dissolve_edges(mesh: &Mesh, edges: &BTreeSet<EdgeKey>) -> Edited {
         let mut tidy = Mesh {
             positions: out.positions.clone(),
             seams: out.seams.clone(),
+            pins: out.pins.clone(),
             ..Mesh::default()
         };
         for f in 0..out.face_count() {

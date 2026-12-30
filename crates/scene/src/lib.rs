@@ -9,6 +9,7 @@ mod around;
 mod eval;
 mod file;
 mod material;
+pub mod nodes;
 mod object;
 mod scene;
 mod units;

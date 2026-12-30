@@ -98,6 +98,8 @@ pub struct Settings {
     /// Minutes between safety copies; none with 0.
     pub autosave: u32,
     pub recent: Vec<PathBuf>,
+    /// The Orbe project that models were last sent to.
+    pub orbe: Option<PathBuf>,
     pub recent_grid: bool,
 }
 
@@ -130,6 +132,7 @@ impl Default for Settings {
             live_samples: 256,
             autosave: 5,
             recent: Vec::new(),
+            orbe: None,
             recent_grid: true,
         }
     }

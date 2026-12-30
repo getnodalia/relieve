@@ -129,6 +129,21 @@ pub(super) const LIST: &[Command] = &[
         take_edges(s, mesh.seams().clone())
     }),
     pick(
+        "select.pins",
+        "Pinned in the map",
+        "",
+        Needs::EditMode,
+        "",
+        |s, _| {
+            let (mesh, topo) = edited(s)?;
+            let mode = s.parts().mode;
+            let pins = mesh.pins().clone();
+            let sel = Selection::from_verts(&mesh, &topo, SelectMode::Vertex, pins);
+            s.set_parts(sel.in_mode(&mesh, &topo, mode));
+            Ok(json!({ "vertices": s.parts().verts.len() }))
+        },
+    ),
+    pick(
         "select.vertexMode",
         "Vertices",
         "1",

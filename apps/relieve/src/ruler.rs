@@ -101,7 +101,7 @@ impl App {
 
     /// What the ruler says, in words.
     pub fn ruler_says(&self, unit: Unit) -> Option<String> {
-        if self.tool != Tool::Measure {
+        if self.brush.open || self.tool != Tool::Measure {
             return None;
         }
         let list = between(&self.view.ruler.path());
@@ -119,7 +119,7 @@ impl App {
     }
 
     pub fn draw_ruler(&self, ui: &Ui, look: &Look, rect: Rect, view: &View) {
-        if self.tool != Tool::Measure {
+        if self.brush.open || self.tool != Tool::Measure {
             return;
         }
         let p = look.palette;

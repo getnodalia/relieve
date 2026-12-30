@@ -7,6 +7,7 @@ use crate::params::{patched, Params};
 use crate::session::Mode;
 use crate::{Done, EngineError, Session};
 use glam::Vec3;
+use relieve_scene::nodes::Out;
 use relieve_scene::{Around, Evaluator, Image, Material, MaterialId, Texture, WorldKind};
 use serde_json::{json, Value};
 use std::collections::HashSet;
@@ -198,7 +199,7 @@ impl Session {
     }
 }
 
-fn target(s: &Session, p: Params<'_>) -> Result<MaterialId, EngineError> {
+pub(super) fn target(s: &Session, p: Params<'_>) -> Result<MaterialId, EngineError> {
     match p.get("material") {
         Some(v) => find(s, v),
         None => s.material().map(|m| m.id).ok_or_else(|| {
@@ -207,7 +208,7 @@ fn target(s: &Session, p: Params<'_>) -> Result<MaterialId, EngineError> {
     }
 }
 
-fn assign(s: &mut Session, id: Option<MaterialId>) -> Result<(), EngineError> {
+pub(super) fn assign(s: &mut Session, id: Option<MaterialId>) -> Result<(), EngineError> {
     if let Mode::Edit(o) = s.mode() {
         let faces = s.parts().faces.clone();
         if faces.is_empty() {
@@ -244,16 +245,17 @@ fn assign(s: &mut Session, id: Option<MaterialId>) -> Result<(), EngineError> {
     }
 }
 
-fn checked(s: &Session, mut m: Material) -> Result<Material, EngineError> {
+pub(super) fn checked(s: &Session, mut m: Material) -> Result<Material, EngineError> {
     m.tidy();
     for t in m.textures() {
-        if s.scene().image(t.image).is_none() {
-            return Err(EngineError(format!("there is no picture {}", t.image)));
-        }
         if !t.offset.is_finite() || !t.scale.is_finite() || !t.rotation.is_finite() {
             return Err("a picture must be placed with finite numbers".into());
         }
     }
+    if let Some(i) = m.images().find(|i| s.scene().image(*i).is_none()) {
+        return Err(EngineError(format!("there is no picture {i}")));
+    }
+    m.nodes.compile(&Out::ALL)?;
     Ok(m)
 }
 
@@ -270,7 +272,7 @@ fn add(s: &mut Session, p: Params<'_>) -> Done {
     Ok(json!({ "material": id }))
 }
 
-fn put(s: &mut Session, m: Material) {
+pub(super) fn put(s: &mut Session, m: Material) {
     if let Some(old) = s.scene_mut().materials.iter_mut().find(|o| o.id == m.id) {
         *old = m;
     }
@@ -301,20 +303,19 @@ fn remove(s: &mut Session, p: Params<'_>) -> Done {
 }
 
 /// Forgets pictures that neither a material nor the world shows.
-fn drop_pictures(s: &mut Session) {
+pub(super) fn drop_pictures(s: &mut Session) {
     let scene = s.scene_mut();
     let used: HashSet<u32> = scene
         .materials
         .iter()
-        .flat_map(|m| m.textures())
-        .map(|t| t.image)
+        .flat_map(|m| m.images())
         .chain(scene.world.picture)
         .collect();
     scene.images.retain(|i| used.contains(&i.id));
 }
 
 /// Brings in the picture file that `path` says; `None` if it says to take one off.
-fn bring(
+pub(super) fn bring(
     s: &mut Session,
     p: Params<'_>,
     check: impl Fn(&Image) -> Result<(), String>,

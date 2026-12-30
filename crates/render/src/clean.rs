@@ -7,7 +7,7 @@
 //! Manzi and Zwicker, "Robust Denoising using Feature and Color Information" (2013).
 //!
 //! The light is kept in two halves. Each half is cleaned by the likeness found in the other, so
-//! that a speck cannot vouch for itself.
+//! that a speck cannot vouch for itself, and one that nothing around bears out is dimmed first.
 
 use crate::film::Film;
 use glam::Vec3;
@@ -146,8 +146,46 @@ impl Film {
             }
             p.noise = sum / count;
         });
+        without_specks(&mut all, w);
         all
     }
+}
+
+/// Tames light that a single path brought and that nothing around bears out: a light seen in a
+/// mirror by chance, say. Its fair share among so many pixels would show as a square.
+fn without_specks(pixels: &mut [Pixel], w: usize) {
+    const NEAR: usize = 1;
+    const AROUND: usize = 5;
+    let h = pixels.len() / w.max(1);
+    let was: Vec<[f32; 2]> = pixels
+        .iter()
+        .map(|p| p.light.map(|l| l.element_sum()))
+        .collect();
+    let window = |i: usize, reach: usize| {
+        let (x, y) = (i % w, i / w);
+        let rows = y.saturating_sub(reach)..=(y + reach).min(h - 1);
+        rows.flat_map(move |v| {
+            (x.saturating_sub(reach)..=(x + reach).min(w - 1)).map(move |u| v * w + u)
+        })
+    };
+    pixels.par_iter_mut().enumerate().for_each(|(i, p)| {
+        for half in 0..2 {
+            let own = was[i][half];
+            // The other half saw it too.
+            let most = window(i, NEAR).map(|j| was[j][1 - half]);
+            let most = most.fold(0.0, f32::max) * 2.0;
+            if own <= most {
+                continue;
+            }
+            let others = window(i, AROUND).filter(|j| *j != i);
+            let (sum, n) =
+                others.fold((0.0, 0.0), |(s, n), j| (s + was[j][0] + was[j][1], n + 2.0));
+            let top = (sum / f32::max(n, 1.0) * 10.0).max(most);
+            if own > top {
+                p.light[half] *= top / own;
+            }
+        }
+    });
 }
 
 /// How much two values differ beyond what their noise explains, and not at all if it does.

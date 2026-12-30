@@ -8,12 +8,10 @@ out again as a picture or a model. The engines, the window and the command line 
 
 ## Next
 
-- Pinning and relaxing parts of a texture map.
-- Materials from nodes.
 - A web page.
 
 ## Later
 
-Sculpting, retopology, rigging and animation, node editors, simulations, USD and FBX.
+Masks and detail that adapts under the brush, retopology by hand, rigging and animation, geometry nodes, simulations, USD and FBX.
 
 None of the items under Next or Later exist today.

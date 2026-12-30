@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 use crate::*;
-use glam::Vec3;
-use relieve_scene::{Around, ObjectId, Scene, WorldKind};
+use glam::{Vec2, Vec3};
+use relieve_scene::{AlphaMode, Around, ObjectId, Scene, WorldKind};
 use serde_json::{json, Value};
 
 fn run(s: &mut Session, id: &str, p: Value) -> Value {
@@ -303,6 +303,58 @@ fn seams_decide_where_the_map_comes_apart() {
 }
 
 #[test]
+fn a_pinned_point_holds_while_the_rest_of_the_map_follows() {
+    let mut s = new();
+    run(
+        &mut s,
+        "file.new",
+        json!({"start": "empty", "discard": true}),
+    );
+    run(&mut s, "object.add", json!({"kind": "grid"}));
+    run(&mut s, "mode.toggle", json!({}));
+    run(
+        &mut s,
+        "uv.unwrap",
+        json!({"method": "planar", "margin": 0}),
+    );
+    let map = |s: &Session| s.active().unwrap().mesh().unwrap().mesh.uvs().to_vec();
+    let mesh = s.active().unwrap().mesh().unwrap().mesh.clone();
+    let end = mesh.vertex_count() as u32 - 1;
+    let of = |v: u32| mesh.corners().iter().position(|c| *c == v).unwrap();
+    let before = map(&s);
+    run(&mut s, "select.vertexMode", json!({}));
+    run(&mut s, "select.parts", json!({"vertices": [0]}));
+    assert_eq!(run(&mut s, "uv.pin", json!({}))["pins"], 1);
+    let copy = relieve_scene::from_bytes(&relieve_scene::to_bytes(s.scene()).unwrap());
+    let kept = copy.unwrap().objects[0].mesh().unwrap().mesh.clone();
+    assert_eq!(kept.pins().len(), 1);
+
+    run(&mut s, "select.parts", json!({"vertices": [end]}));
+    run(
+        &mut s,
+        "uv.move",
+        json!({"by": [0.2, -0.2], "follow": true}),
+    );
+    let after = map(&s);
+    assert!(after[of(0)].distance(before[of(0)]) < 1e-6);
+    let want = before[of(end)] + glam::Vec2::new(0.2, -0.2);
+    assert!(after[of(end)].distance(want) < 1e-6);
+    let gone = before.iter().zip(&after).filter(|(a, b)| a != b).count();
+    assert!(gone > before.len() * 9 / 10, "{gone}");
+
+    // With nothing holding it but the pin, it becomes itself again.
+    run(&mut s, "select.all", json!({}));
+    run(&mut s, "uv.relax", json!({"rounds": 1000}));
+    let last = map(&s);
+    let apart = |m: &[glam::Vec2], a: u32, b: u32| m[of(a)].distance(m[of(b)]);
+    let now = apart(&last, 0, end) / apart(&before, 0, end);
+    assert!((now - 1.0).abs() < 0.02, "{now}");
+    run(&mut s, "select.pins", json!({}));
+    assert_eq!(s.parts().verts.len(), 1);
+    assert_eq!(run(&mut s, "uv.pin", json!({"clear": true}))["pins"], 0);
+}
+
+#[test]
 fn a_boolean_modifier_follows_the_other_object() {
     let mut s = new();
     let tool = run(&mut s, "object.add", json!({"location": [1, 1, 1]}));
@@ -416,7 +468,11 @@ fn no_command_breaks_whatever_it_is_given() {
         &[
             ("select.objects", json!({"objects": ["Cube"]})),
             ("modifier.add", json!({"type": "bevel"})),
+            ("material.ready", json!({"kind": "rust"})),
+            ("node.add", json!({"kind": "picture"})),
             ("material.add", json!({})),
+            ("node.add", json!({"kind": "ramp"})),
+            ("node.link", json!({"from": 1})),
         ],
         &[
             ("select.objects", json!({"objects": ["Cube"]})),
@@ -442,7 +498,10 @@ fn no_command_breaks_whatever_it_is_given() {
                 .param_names()
                 .chain(c.open.then_some(extra).into_iter().flatten())
                 .collect();
-            let mut tries = vec![json!({}), json!(null), json!(3)];
+            let mut tries = vec![json!({})];
+            if !names.contains(&"paths") {
+                tries.extend([json!(null), json!(3)]);
+            }
             for n in &names {
                 tries.extend(odd.iter().map(|o| json!({ *n: o })));
             }
@@ -451,6 +510,14 @@ fn no_command_breaks_whatever_it_is_given() {
                 if let Some(v) = p.get_mut("path") {
                     if v.as_str().is_some_and(|v| !v.is_empty()) {
                         *v = json!(scratch.join("junk").to_string_lossy());
+                    }
+                }
+                // Gathering light takes long at the sizes that are usual.
+                if names.contains(&"paths") {
+                    for (n, small) in [("size", 16), ("paths", 4)] {
+                        if let Some(o) = p.as_object_mut() {
+                            o.entry(n).or_insert(json!(small));
+                        }
                     }
                 }
                 let mut s = start();
@@ -492,6 +559,9 @@ fn random_work_stays_sound_and_can_be_undone() {
         ("mesh.loopCut", json!({"cuts": 2})),
         ("uv.markSeam", json!({})),
         ("uv.unwrap", json!({})),
+        ("uv.pin", json!({})),
+        ("uv.relax", json!({"rounds": 5})),
+        ("uv.move", json!({"by": [0.1, 0], "follow": true})),
         (
             "transform.move",
             json!({"by": [0.1, 0, 0.2], "proportional": 0.4}),
@@ -794,4 +864,372 @@ fn a_picture_lights_the_world_and_goes_with_the_scene() {
     }
     assert_eq!(s.scene().world, before);
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn nodes_are_built_changed_and_undone() {
+    let mut s = Session::new(starting());
+    run(&mut s, "select.objects", json!({"objects": ["Cube"]}));
+    run(&mut s, "material.add", json!({}));
+    let id = |v: Value| v["node"].as_u64().unwrap();
+    let noise = id(run(
+        &mut s,
+        "node.add",
+        json!({"kind": "noise", "at": [10, 20], "values": {"scale": 8}}),
+    ));
+    let ramp = id(run(
+        &mut s,
+        "node.add",
+        json!({"kind": "ramp", "soft": true}),
+    ));
+    run(&mut s, "node.link", json!({"from": noise, "to": ramp}));
+    run(&mut s, "node.link", json!({"from": ramp}));
+    run(
+        &mut s,
+        "node.link",
+        json!({"from": noise, "input": "alpha"}),
+    );
+    let m = s.material().unwrap();
+    assert_eq!(m.alpha_mode, AlphaMode::Blend);
+    assert_eq!(m.nodes.surface["color"].node as u64, ramp);
+    assert_eq!(m.nodes.node(1).unwrap().values["scale"], Vec3::splat(8.0));
+
+    // What cannot be is refused and leaves everything as it was.
+    let round = fail(
+        &mut s,
+        "node.link",
+        json!({"from": ramp, "to": noise, "input": "scale"}),
+    );
+    assert!(round.contains("circle"), "{round}");
+    fail(&mut s, "node.add", json!({"kind": "soup"}));
+    fail(
+        &mut s,
+        "node.set",
+        json!({"node": noise, "values": {"salt": 1}}),
+    );
+    fail(&mut s, "node.set", json!({"node": noise, "soft": true}));
+    fail(&mut s, "node.set", json!({"node": 99}));
+    fail(&mut s, "node.unlink", json!({"input": "height"}));
+    let pic = id(run(&mut s, "node.add", json!({"kind": "picture"})));
+    fail(&mut s, "node.set", json!({"node": pic, "image": 7}));
+    fail(
+        &mut s,
+        "node.picture",
+        json!({"node": noise, "path": false}),
+    );
+
+    let mix = id(run(
+        &mut s,
+        "node.add",
+        json!({"kind": "mix", "from": [ramp, "color"], "feeds": [null, "sheen"]}),
+    ));
+    let m = s.material().unwrap();
+    assert_eq!(
+        m.nodes.node(mix as u32).unwrap().links["a"].node as u64,
+        ramp
+    );
+    assert_eq!(m.nodes.surface["sheen"].node as u64, mix);
+
+    // A copy takes the links between its nodes along.
+    let v = run(&mut s, "node.duplicate", json!({"nodes": [noise, ramp]}));
+    let new: Vec<u32> = serde_json::from_value(v["nodes"].clone()).unwrap();
+    let copy = s.material().unwrap().nodes.node(new[1]).unwrap().clone();
+    assert_eq!(copy.links["value"].node, new[0]);
+    run(
+        &mut s,
+        "node.move",
+        json!({"nodes": new, "by": [5, 6], "surface": true}),
+    );
+    assert_eq!(s.material().unwrap().nodes.at, Vec2::new(5.0, 6.0));
+    run(&mut s, "node.remove", json!({"nodes": [noise]}));
+    let m = s.material().unwrap();
+    assert!(!m.nodes.surface.contains_key("alpha"));
+    assert!(m.nodes.node(ramp as u32).unwrap().links.is_empty());
+    run(&mut s, "edit.undo", json!({}));
+    assert!(s.material().unwrap().nodes.surface.contains_key("alpha"));
+    run(&mut s, "node.clear", json!({}));
+    assert!(s.material().unwrap().nodes.is_plain());
+}
+
+#[test]
+fn a_file_without_nodes_says_which_materials_lost_theirs() {
+    let dir = std::env::temp_dir().join(format!("relieve-lost-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut s = new();
+    run(&mut s, "object.add", json!({}));
+    run(
+        &mut s,
+        "material.ready",
+        json!({"kind": "wood", "name": "Oak"}),
+    );
+    let mut lost = |ending: &str| {
+        let path = dir.join(format!("a.{ending}"));
+        let r = run(
+            &mut s,
+            "file.export",
+            json!({ "path": path, "pictures": 0 }),
+        );
+        r["warnings"].as_array().unwrap().len()
+    };
+    assert_eq!((lost("glb"), lost("obj"), lost("stl")), (1, 1, 0));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn files_without_nodes_get_pictures_of_them() {
+    let dir = std::env::temp_dir().join(format!("relieve-baked-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut s = new();
+    run(&mut s, "object.add", json!({}));
+    for r in READY {
+        run(&mut s, "material.ready", json!({"kind": r.id}));
+        for ending in ["glb", "gltf", "obj"] {
+            let path = dir.join(format!("a.{ending}"));
+            let p = json!({ "path": path, "pictures": 64 });
+            run(&mut s, "file.export", p);
+            let back = relieve_io::import(&path, &Default::default()).unwrap();
+            assert!(back.warnings.is_empty(), "{}: {:?}", r.id, back.warnings);
+            let m = &back.scene.materials[0];
+            assert_eq!(m.name.replace('_', " "), r.label);
+            // The colour of lacquer is the same all over, and the rest has no place in an obj.
+            let plain = ending == "obj" && r.id == "lacquer";
+            assert!(plain || m.textures().count() > 0, "{} {ending}", r.id);
+        }
+        assert!(!s.material().unwrap().nodes.is_plain());
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn nodes_become_pictures_and_come_back() {
+    let mut s = new();
+    run(&mut s, "object.add", json!({}));
+    assert!(s.execute("object.bake", &json!({})).is_err());
+    run(&mut s, "material.ready", json!({"kind": "wood"}));
+    assert!(s.execute("object.bake", &json!({"size": 3})).is_err());
+    let r = run(&mut s, "object.bake", json!({"size": 64}));
+    assert!(r["pictures"].as_u64().unwrap() > 0);
+    assert!(s.material().unwrap().nodes.is_plain());
+    run(&mut s, "edit.undo", json!({}));
+    assert!(!s.material().unwrap().nodes.is_plain());
+    // Done elsewhere it is one step too, unless something changed meanwhile.
+    let size = json!({"size": 32});
+    let job = s.baking("object.bake", &size).unwrap();
+    let late = s.baking("object.bake", &size).unwrap();
+    s.take_baked(job.run().unwrap()).unwrap();
+    assert!(s.material().unwrap().nodes.is_plain());
+    run(&mut s, "edit.undo", json!({}));
+    assert!(!s.material().unwrap().nodes.is_plain());
+    run(&mut s, "object.set", json!({"name": "Other"}));
+    assert!(s.take_baked(late.run().unwrap()).is_err());
+}
+
+#[test]
+fn ready_made_materials_work_and_are_kept_in_files() {
+    let mut s = Session::new(starting());
+    run(&mut s, "select.objects", json!({"objects": ["Cube"]}));
+    let plain = relieve_scene::to_bytes(s.scene()).unwrap();
+    assert_eq!(plain[8], 1);
+    for r in READY {
+        run(&mut s, "material.ready", json!({"kind": r.id}));
+        let m = s.material().unwrap();
+        assert_eq!(m.name, r.label);
+        let before = m.nodes.clone();
+        let mut after = before.clone();
+        after.tidy();
+        assert_eq!(before, after, "{}", r.id);
+        assert!(!m.nodes.surface.is_empty());
+    }
+    let bytes = relieve_scene::to_bytes(s.scene()).unwrap();
+    assert_eq!(bytes[8], 2);
+    let back = relieve_scene::from_bytes(&bytes).unwrap();
+    assert_eq!(back.materials, s.scene().materials);
+}
+
+/// A stroke across the top of a ball, in so many points.
+fn across(n: usize) -> Vec<[f32; 3]> {
+    (0..n)
+        .map(|i| {
+            let a = i as f32 / 10.0 - 0.4;
+            [a.sin(), 0.0, a.cos()]
+        })
+        .collect()
+}
+
+#[test]
+fn a_stroke_grows_with_the_pointer_and_is_one_step() {
+    let mut s = new();
+    run(&mut s, "object.add", json!({"kind": "icosphere"}));
+    let mesh = |s: &Session| s.active().unwrap().mesh().unwrap().mesh.clone();
+    let before = mesh(&s);
+    let stroke = |n: usize| json!({"brush": "clay", "points": across(n), "mirror": "y"});
+    for n in 1..=9 {
+        s.preview("sculpt.stroke", &stroke(n)).unwrap();
+    }
+    s.commit("sculpt.stroke", &stroke(9)).unwrap();
+    let live = mesh(&s);
+    assert!(before.positions() != live.positions());
+    run(&mut s, "edit.undo", Value::Null);
+    assert!(before.positions() == mesh(&s).positions());
+    // The whole stroke at once, as a program would send it.
+    run(&mut s, "sculpt.stroke", stroke(9));
+    for (a, b) in live.positions().iter().zip(mesh(&s).positions()) {
+        near(*a, *b);
+    }
+    // Another right after it goes on from there; given up, it leaves nothing.
+    let one = mesh(&s);
+    s.preview("sculpt.stroke", &stroke(3)).unwrap();
+    assert!(one.positions() != mesh(&s).positions());
+    s.cancel();
+    assert!(one.positions() == mesh(&s).positions());
+    s.preview("sculpt.stroke", &stroke(2)).unwrap();
+    s.cancel();
+    assert!(one.positions() == mesh(&s).positions());
+
+    for (p, says) in [
+        (json!({}), "points"),
+        (json!({"points": []}), "points"),
+        (json!({"points": [null]}), "points"),
+        (json!({"points": [[0, 0]]}), "points"),
+        (json!({"points": [[0, 0, 1]], "mirror": "w"}), "mirror"),
+        (json!({"points": [[0, 0, 1]], "radius": 0}), "radius"),
+    ] {
+        assert!(fail(&mut s, "sculpt.stroke", p).contains(says));
+    }
+}
+
+#[test]
+fn a_mesh_is_remade_to_sculpt_on() {
+    let mut s = new();
+    run(&mut s, "object.add", json!({"kind": "cube"}));
+    let v = run(&mut s, "mesh.remesh", json!({"detail": 24}));
+    assert!(v["faces"].as_u64().unwrap() > 24 * 24 * 5);
+    assert_eq!(s.warnings.len(), 1);
+    run(&mut s, "edit.undo", Value::Null);
+    run(&mut s, "mode.toggle", Value::Null);
+    run(&mut s, "select.all", Value::Null);
+    run(&mut s, "mesh.remesh", json!({"detail": 8}));
+    assert!(s.parts().is_empty());
+    assert!(fail(&mut s, "mesh.remesh", json!({"detail": 9999})).contains("detail"));
+}
+
+#[test]
+fn shade_light_and_detail_become_pictures() {
+    let mut s = new();
+    // A coarse ball inside of a fine one, neither with a material yet.
+    let fine = run(
+        &mut s,
+        "object.add",
+        json!({"kind": "sphere", "segments": 48, "rings": 24}),
+    );
+    let coarse = run(
+        &mut s,
+        "object.add",
+        json!({"kind": "sphere", "segments": 8, "rings": 6}),
+    );
+    let (fine, coarse) = (fine["object"].clone(), coarse["object"].clone());
+    let small = json!({"size": 32, "paths": 8});
+    // One alone has nothing to take after.
+    assert!(s.execute("object.bakeDetail", &small).is_err());
+    assert!(s
+        .execute("object.bakeShade", &json!({"distance": -1}))
+        .is_err());
+    assert!(s.execute("object.bakeShade", &json!({"paths": 1})).is_err());
+    run(
+        &mut s,
+        "object.add",
+        json!({"kind": "torus", "location": [5, 0, 0]}),
+    );
+    let r = run(&mut s, "object.bakeShade", small.clone());
+    assert_eq!(r["pictures"], 1);
+    let m = s.material().unwrap();
+    assert!(m.occlusion_texture.is_some() && m.normal_texture.is_none());
+    run(&mut s, "object.bakeShade", small.clone());
+    assert_eq!(s.scene().images.len(), 1, "the one before is gone");
+
+    run(&mut s, "select.objects", json!({"objects": [fine, coarse]}));
+    run(&mut s, "object.bakeDetail", small.clone());
+    let m = s.material().unwrap();
+    assert!(m.normal_texture.is_some());
+    let named = s.history().0;
+    assert_eq!(named, Some("Detail from finer meshes…"));
+
+    let job = s.baking("object.bakeLight", &small).unwrap();
+    let watch = job.watch.clone();
+    s.take_baked(job.run().unwrap()).unwrap();
+    assert_eq!(watch.share(), 1.0);
+    let m = s.material().unwrap();
+    assert!(m.emission.max_element() > 0.0 && m.base_color == Vec3::ZERO);
+    run(&mut s, "edit.undo", json!({}));
+    assert!(s.material().unwrap().normal_texture.is_some());
+    let job = s.baking("object.bakeLight", &small).unwrap();
+    job.watch
+        .stop
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    assert!(job.run().is_err());
+    assert!(s.baking("object.add", &small).is_err());
+}
+
+#[test]
+fn a_model_goes_to_an_orbe_project_and_again() {
+    let scratch = std::env::temp_dir().join(format!("relieve-orbe-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&scratch);
+    let game = scratch.join("game");
+    std::fs::create_dir_all(&game).unwrap();
+    let mut s = Session::new(crate::starting());
+    let saved = scratch.join("models/vase.relieve");
+    std::fs::create_dir_all(saved.parent().unwrap()).unwrap();
+    s.execute("file.save", &json!({ "path": saved })).unwrap();
+    let to = json!({ "project": game, "pictures": 0 });
+
+    // Only into a project of Orbe.
+    assert!(s.execute("file.sendToOrbe", &to).is_err());
+    std::fs::write(game.join("project.godot"), "config_version=5\n").unwrap();
+
+    s.execute("file.sendToOrbe", &to).unwrap();
+    let model = game.join("assets/vase.glb");
+    let side = game.join("assets/vase.nodalia.toml");
+    let back = relieve_io::import(&model, &Default::default()).unwrap();
+    assert!(back.scene.objects.iter().any(|o| o.mesh().is_some()));
+    let text = std::fs::read_to_string(&side).unwrap();
+    assert!(text.contains("source_app = \"relieve\""), "{text}");
+    assert!(
+        text.contains("source = \"../../models/vase.relieve\""),
+        "{text}"
+    );
+    let hash: String = {
+        use sha2::{Digest, Sha256};
+        let bytes = std::fs::read(&model).unwrap();
+        Sha256::digest(&bytes)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect()
+    };
+    assert!(text.contains(&hash));
+
+    // Sending again replaces what Relieve wrote, whatever is now in the model.
+    s.execute("object.add", &json!({ "kind": "torus" }))
+        .unwrap();
+    s.execute("file.sendToOrbe", &to).unwrap();
+    assert!(!std::fs::read_to_string(&side).unwrap().contains(&hash));
+
+    // A model that somebody else put there stays, unless told.
+    std::fs::write(game.join("assets/hero.glb"), b"theirs").unwrap();
+    let named = json!({ "project": game.join("project.godot"), "name": "hero", "pictures": 0 });
+    assert!(s.execute("file.sendToOrbe", &named).is_err());
+    assert_eq!(
+        std::fs::read(game.join("assets/hero.glb")).unwrap(),
+        b"theirs"
+    );
+    let told = json!({
+        "project": game, "name": "hero", "pictures": 0, "replace": true
+    });
+    s.execute("file.sendToOrbe", &told).unwrap();
+
+    // A name cannot lead out of the folder.
+    let out = json!({ "project": game, "name": "../../escaped", "pictures": 0 });
+    s.execute("file.sendToOrbe", &out).unwrap();
+    assert!(!scratch.join("escaped.glb").exists());
+    assert!(game.join("assets/_.._escaped.glb").exists());
+    std::fs::remove_dir_all(&scratch).unwrap();
 }
