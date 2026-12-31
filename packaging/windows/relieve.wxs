@@ -47,9 +47,7 @@
           <Extension Id="rel" ContentType="application/x-relieve">
             <Verb Id="open" Command="Open" TargetFile="RelieveExe" Argument="&quot;%1&quot;" />
           </Extension>
-          <Extension Id="relieve">
-            <Verb Id="open" Command="Open" TargetFile="RelieveExe" Argument="&quot;%1&quot;" />
-          </Extension>
+          <Extension Id="relieve" />
         </ProgId>
         <!-- Models it imports: offered under "Open with", never made the default. -->
         <RegistryValue Root="HKMU" Key="Software\Classes\Relieve.Model" Value="3D model" Type="string" />
