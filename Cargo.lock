@@ -1732,8 +1732,8 @@ dependencies = [
 
 [[package]]
 name = "nodalia-arco"
-version = "1.250.0"
-source = "git+https://github.com/getnodalia/nodalia-design?rev=48b31a2c56e357e1d02616ac48fe7f03220eba20#48b31a2c56e357e1d02616ac48fe7f03220eba20"
+version = "1.320.0"
+source = "git+https://github.com/getnodalia/nodalia-design?rev=ed224f04bd3eabfc3a04abb9c817df4b5d9c450c#ed224f04bd3eabfc3a04abb9c817df4b5d9c450c"
 dependencies = [
  "epaint",
 ]
@@ -1780,9 +1780,10 @@ dependencies = [
 [[package]]
 name = "nodalia-theme"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/getnodalia/nodalia-design?rev=a147495#a147495efec47bbbcaf91ff03cf00efe2176cf86"
+source = "git+https://github.com/getnodalia/nodalia-design?rev=ed224f04bd3eabfc3a04abb9c817df4b5d9c450c#ed224f04bd3eabfc3a04abb9c817df4b5d9c450c"
 dependencies = [
  "egui",
+ "nodalia-arco",
 ]
 
 [[package]]

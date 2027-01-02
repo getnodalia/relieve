@@ -1,6 +1,6 @@
 # Parity matrix
 
-Matrix revision: 13 · Reviewed: 2026-12-23 · App version at review: 0.2.0
+Matrix revision: 15 · Reviewed: 2027-01-02 · App version at review: 0.3.0
 Method version: 1 · Targets: Blender (its user manual); no file or screen of it was compared
 Platforms verified: Linux (software rendering, no physical GPU)
 
@@ -32,7 +32,7 @@ programs, 4 an independent reference. No percentages are claimed at this revisio
 | GPU view | functional | the window | 1 | not tried on a physical GPU |
 | Path traced stills, PNG and EXR | functional | `render.image`, `relieve-cli render` | 1 | CPU only |
 | Noise removal | functional | `render.set` (`clean`) | 1 | finished pictures only; on one scene of ours the squared error fell 5 to 7 times against a picture of 2048 paths; not compared with other denoisers |
-| Creator Home and window controls | experimental | Home, menu and title bar | 0 | Desktop checks on Windows and macOS pending |
+| Creator Home and window controls | experimental | Creator start sheets, samples, recents and back to scene | 1 | Desktop review pending |
 | Opening files from the file manager | functional | the window | 1 | tried on Linux only |
 | Looking for updates | experimental | the window | 1 | 0.1.0 is the first release, so no update has been installed yet |
 | `.rel` files, recovery | functional | `file.*` | 2 | |
@@ -53,6 +53,7 @@ programs, 4 an independent reference. No percentages are claimed at this revisio
 
 ## Revision history
 
+- 2027-01-02, revision 15. Shared Creator start screen with both scene presets, a sample gallery and recent models.
 - 2027-01-02, revision 14. Responsive Home cards, return to scene and Windows caption.
 
 - 2026-12-23, revision 13: models sent straight into a project of Orbe.

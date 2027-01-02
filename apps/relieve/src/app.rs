@@ -127,6 +127,7 @@ pub struct App {
     pub renaming: Option<Renaming>,
     pub thumbs: Thumbs,
     pub at_home: bool,
+    pub home_start: nodalia_theme::creator_start::State,
     /// Whether there is a scene to go back to from Home.
     pub opened: bool,
     pub dialog: Option<Dialog>,
@@ -217,6 +218,7 @@ impl App {
             renaming: None,
             thumbs: Thumbs::new(ctx, folder.clone()),
             at_home: settings.home && start.open.is_none(),
+            home_start: Default::default(),
             opened: !settings.home,
             dialog: None,
             render: None,
@@ -248,6 +250,8 @@ impl App {
             settings,
             folder,
         };
+        // On first launch the two sample scenes give the tray something to show.
+        app.home_start.shelf = usize::from(app.settings.recent.is_empty());
         app.view.eye.focal = app.settings.focal;
         app.session.names = Some(tr);
         let unit = app.settings.units.sign();
@@ -581,6 +585,7 @@ impl App {
                 if let Some(p) = self.session.path.clone() {
                     self.thumbs.forget(&p);
                     self.settings.remember(&p);
+                    self.home_start.shelf = 0;
                     self.save_settings();
                 }
                 self.tell(tr("Saved"), false);
@@ -656,6 +661,7 @@ impl App {
                     self.session.names = Some(tr);
                     self.show_document();
                     self.settings.remember(&path);
+                    self.home_start.shelf = 0;
                     self.save_settings();
                     for t in std::mem::take(&mut self.session.warnings).iter().take(3) {
                         self.fail(t);
@@ -1081,8 +1087,7 @@ impl App {
         }
         let body = Rect::from_min_max(pos2(full.left(), top), full.max);
         if self.at_home {
-            let inner = Rect::from_min_max(body.min, body.max);
-            self.home(ui, &look, inner);
+            self.home(ui, &look, body);
         } else {
             self.workspace(ui, &look, body);
         }
@@ -1221,6 +1226,13 @@ impl App {
             ui.add(egui::Label::new(RichText::new(name).font(theme::strong(13.5))).truncate());
         });
         if self.at_home {
+            if self.opened {
+                left.add_space(8.0);
+                if cr::secondary_button(&mut left, look, &tr("Back to scene"), true).clicked() {
+                    self.at_home = false;
+                }
+                left.add(egui::Label::new(self.title()).truncate());
+            }
             return;
         }
         if self.session.is_unsaved() {
