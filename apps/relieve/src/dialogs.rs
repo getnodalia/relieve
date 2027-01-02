@@ -420,3 +420,40 @@ fn shortcuts(ui: &mut Ui, look: &Look) {
         }
     });
 }
+
+#[test]
+fn preference_pages_keep_the_same_frame() {
+    let ctx = egui::Context::default();
+    let settings = crate::settings::Settings {
+        updates: false,
+        ..Default::default()
+    };
+    let mut app = App::new(&ctx, settings, None, crate::app::Start::default());
+    app.dialog = Some(Dialog::Preferences);
+    let kind = std::mem::discriminant(&Dialog::Preferences);
+    let id = egui::Id::unique(("relieve dialog", kind));
+    let small = egui::vec2(860.0, 540.0);
+    for size in [small, egui::vec2(1440.0, 900.0)] {
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+        let mut initial = None;
+        for page in ["look", "files", "around", "view", "steps", "render", "look"] {
+            app.pages.page = page.to_owned();
+            for tick in 0..3 {
+                let input = egui::RawInput {
+                    screen_rect: Some(screen),
+                    ..Default::default()
+                };
+                let mut out = ctx.run_ui(input, |ui| app.show(ui));
+                out.textures_delta.clear();
+                // Allow sizing only on opening, never on a page change.
+                if initial.is_none() && tick < 2 {
+                    continue;
+                }
+                assert!(matches!(app.dialog, Some(Dialog::Preferences)));
+                let rect = ctx.memory(|m| m.area_rect(id)).expect("Preferences");
+                assert!(screen.contains_rect(rect), "{page} at {size:?}: {rect:?}");
+                assert_eq!(rect, *initial.get_or_insert(rect), "page {page}");
+            }
+        }
+    }
+}
