@@ -47,11 +47,11 @@ impl App {
         let Some(dialog) = self.dialog.clone() else {
             return;
         };
-        let id = egui::Id::unique("relieve dialog");
+        let id = egui::Id::unique(("relieve dialog", std::mem::discriminant(&dialog)));
         let frame = cr::island(look)
             .inner_margin(Margin::same(18))
             .outer_margin(Margin::ZERO);
-        let room = ctx.content_rect().size() - vec2(60.0, 60.0);
+        let room = (ctx.content_rect().size() - vec2(60.0, 60.0)).max(vec2(1.0, 1.0));
         let large = LARGE.min(room);
         let r = egui::Modal::new(id).frame(frame).show(ctx, |ui| {
             let title = match &dialog {
@@ -82,14 +82,18 @@ impl App {
                 Dialog::Bake => self.baking_page(ui, look),
             };
             if size.y > 0.0 {
-                let left = vec2(size.x, size.y - 40.0);
+                let left = vec2(size.x, (size.y - 40.0).max(1.0));
                 let (rect, _) = ui.allocate_exact_size(left, Sense::hover());
                 let how = egui::UiBuilder::new()
                     .max_rect(rect)
                     .layout(egui::Layout::top_down(egui::Align::Min));
-                show(&mut ui.new_child(how));
+                let mut body = ui.new_child(how);
+                body.shrink_clip_rect(rect.expand(10.0));
+                show(&mut body);
             } else {
-                show(ui);
+                egui::ScrollArea::vertical()
+                    .max_height((room.y - 40.0).max(1.0))
+                    .show(ui, show);
             }
             shut
         });
