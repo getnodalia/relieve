@@ -33,6 +33,13 @@ no account and no cloud. It is at an early stage: see [what is missing](#not-yet
 
 [**Relieve 0.3.0**](docs/release-notes/v0.3.0.md) · Return to the current scene from Home with Back. The starter cards adapt to the width of the window.
 
+## Home in this branch
+
+Start from an empty scene or a cube with a light and camera. The first card follows the
+choice in Preferences. The tray shows recent files and a **Templates** tab with *Study in
+stone* and *Three vases*. With no recent files, the templates appear first. Choose **Back
+to scene** to return to the open model without replacing it.
+
 ## What it does
 
 - **Modelling.** Ten primitives, edit mode with vertex, edge and face selection, extrude, inset,
