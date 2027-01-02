@@ -31,9 +31,9 @@
 engines of its own. Its interface follows the Nodalia Design Language, in English and Spanish, with
 no account and no cloud. It is at an early stage: see [what is missing](#not-yet).
 
-[**Relieve 0.3.0**](docs/release-notes/v0.3.0.md) · Return to the current scene from Home with Back. The starter cards adapt to the width of the window.
+[**Relieve 0.3.1**](docs/release-notes/v0.3.1.md) · Start with a cube, an empty scene or a rendered template on Creator Home.
 
-## Home in this branch
+## Home
 
 Start from an empty scene or a cube with a light and camera. The first card follows the
 choice in Preferences. The tray shows recent files and a **Templates** tab with *Study in

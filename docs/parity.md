@@ -1,6 +1,6 @@
 # Parity matrix
 
-Matrix revision: 15 · Reviewed: 2027-01-02 · App version at review: 0.3.0
+Matrix revision: 16 · Reviewed: 2027-01-02 · App version at review: 0.3.1
 Method version: 1 · Targets: Blender (its user manual); no file or screen of it was compared
 Platforms verified: Linux (software rendering, no physical GPU)
 
@@ -33,7 +33,7 @@ programs, 4 an independent reference. No percentages are claimed at this revisio
 | Path traced stills, PNG and EXR | functional | `render.image`, `relieve-cli render` | 1 | CPU only |
 | Noise removal | functional | `render.set` (`clean`) | 1 | finished pictures only; on one scene of ours the squared error fell 5 to 7 times against a picture of 2048 paths; not compared with other denoisers |
 | Creator Home and window controls | experimental | Home, menu and title bar | 0 | Desktop checks on Windows and macOS pending |
-| Scene presets and templates | experimental | Creator Home sheets, rendered samples, recent files and return to scene | 1 | Headless frames in both themes. Desktop review pending |
+| Scene presets and templates | experimental | Creator Home sheets, rendered samples, recent files and return to scene | 1 | Linux launch checked in Spanish at 940 × 620 and 1360 × 860 in both themes. Native macOS and Windows checks pending. |
 | Opening files from the file manager | functional | the window | 1 | tried on Linux only |
 | Looking for updates | experimental | the window | 1 | 0.1.0 is the first release, so no update has been installed yet |
 | `.rel` files, recovery | functional | `file.*` | 2 | |
@@ -54,6 +54,7 @@ programs, 4 an independent reference. No percentages are claimed at this revisio
 
 ## Revision history
 
+- 2027-01-02, revision 16. Checked both scene choices and template previews on Linux in Spanish with fresh profiles.
 - 2027-01-02, revision 15. Shared Creator start screen with both scene presets, a sample gallery and recent models.
 - 2027-01-02, revision 14. Responsive Home cards, return to scene and Windows caption.
 
