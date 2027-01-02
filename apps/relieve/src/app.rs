@@ -1663,7 +1663,9 @@ fn drag(ui: &Ui, gap: Rect, name: &str, cursor: egui::CursorIcon) -> egui::Vec2 
 }
 
 impl eframe::App for App {
-    fn ui(&mut self, ui: &mut Ui, _: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
+        let row = egui::Rangef::new(0.0, BAR);
+        frame.set_traffic_lights_position(ui.ctx(), row, 14.0);
         self.show(ui);
     }
 
