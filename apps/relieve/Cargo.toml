@@ -9,11 +9,11 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-nodalia-caption = { git = "https://github.com/getnodalia/nodalia-design", rev = "e862fd8e6151bde3903a45d0f659fd0087652011" }
-nodalia-arco = { git = "https://github.com/getnodalia/nodalia-design", rev = "48b31a2c56e357e1d02616ac48fe7f03220eba20", features = ["color-emoji"] }
+nodalia-caption = { git = "https://github.com/getnodalia/nodalia-design", rev = "8a73124fb071dad5104d72cfd7806f88438901b2" }
+nodalia-arco = { git = "https://github.com/getnodalia/nodalia-design", rev = "8a73124fb071dad5104d72cfd7806f88438901b2", features = ["color-emoji"] }
 image = { workspace = true }
 glam.workspace = true
-getrandom = "0.3"
+getrandom = "0.4"
 serde.workspace = true
 serde_json.workspace = true
 relieve-engine.workspace = true
@@ -22,19 +22,19 @@ relieve-mesh.workspace = true
 relieve-render.workspace = true
 relieve-scene.workspace = true
 relieve-viewport.workspace = true
-eframe = { version = "0.37", default-features = false, features = ["default_fonts", "wgpu", "wayland", "x11"] }
-egui = "0.37"
-rfd = "0.17"
+eframe = { version = "0.38", default-features = false, features = ["default_fonts", "wgpu", "wayland", "x11"] }
+egui = "0.38"
+rfd = "0.18"
 sys-locale = "0.3"
-nodalia-theme = { git = "https://github.com/getnodalia/nodalia-design", rev = "a147495", features = ["egui", "creator", "engineering"] }
-nodalia-app-icon = { git = "https://github.com/getnodalia/nodalia-design", rev = "39bd314b7a2cb09b6634251e7f200e9ddbad7ec3", features = ["egui"] }
-nodalia-splash = { git = "https://github.com/getnodalia/nodalia-design", rev = "d8b2920", features = ["boot", "jpeg"] }
-nodalia-open = { git = "https://github.com/getnodalia/nodalia-design", rev = "d8b2920" }
-nodalia-update = { git = "https://github.com/getnodalia/nodalia-design", rev = "d8b2920", features = ["egui"] }
+nodalia-theme = { git = "https://github.com/getnodalia/nodalia-design", rev = "8a73124fb071dad5104d72cfd7806f88438901b2", features = ["egui", "creator", "engineering"] }
+nodalia-app-icon = { git = "https://github.com/getnodalia/nodalia-design", rev = "8a73124fb071dad5104d72cfd7806f88438901b2", features = ["egui"] }
+nodalia-splash = { git = "https://github.com/getnodalia/nodalia-design", rev = "8a73124fb071dad5104d72cfd7806f88438901b2", features = ["boot", "jpeg"] }
+nodalia-open = { git = "https://github.com/getnodalia/nodalia-design", rev = "8a73124fb071dad5104d72cfd7806f88438901b2" }
+nodalia-update = { git = "https://github.com/getnodalia/nodalia-design", rev = "8a73124fb071dad5104d72cfd7806f88438901b2", features = ["egui"] }
 
 # The desktop's global menu: the shared exporter from nodalia-design.
 [target.'cfg(target_os = "linux")'.dependencies]
-nodalia-global-menu = { git = "https://github.com/getnodalia/nodalia-design", rev = "fa9f561bd22930a4f75dad023234125e4f8192ae" }
+nodalia-global-menu = { git = "https://github.com/getnodalia/nodalia-design", rev = "8a73124fb071dad5104d72cfd7806f88438901b2" }
 
 [lints]
 workspace = true
