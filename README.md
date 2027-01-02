@@ -31,6 +31,8 @@
 engines of its own. Its interface follows the Nodalia Design Language, in English and Spanish, with
 no account and no cloud. It is at an early stage: see [what is missing](#not-yet).
 
+[**Relieve 0.3.0**](docs/release-notes/v0.3.0.md) · Return to the current scene from Home with Back. The starter cards adapt to the width of the window.
+
 ## What it does
 
 - **Modelling.** Ten primitives, edit mode with vertex, edge and face selection, extrude, inset,
@@ -55,7 +57,7 @@ no account and no cloud. It is at an early stage: see [what is missing](#not-yet
   and the area, volume, lengths and angles of what is selected.
 - **Views.** A GPU view (solid, material preview) and a path tracer on the CPU for the rendered view
   and for stills in PNG or EXR, which are cleaned of noise.
-- **Files.** Its own `.relieve`; reads and writes glTF, GLB, OBJ, STL and PLY.
+- **Files.** Its own `.rel`; reads and writes glTF, GLB, OBJ, STL and PLY.
 - **To Orbe.** File, Send to Orbe writes the model into the `assets` folder of a project of
   [Orbe](https://github.com/getnodalia/orbe), Nodalia's game engine, which imports it by itself.
   Sending again updates it.
@@ -109,7 +111,7 @@ On Linux the build needs the development packages of xkbcommon, Wayland, X11 and
 | Path | What it does |
 |---|---|
 | `crates/mesh` | Polygon meshes, their editing, modifiers and unwrapping |
-| `crates/scene` | Objects, materials, lights, cameras and the `.relieve` file |
+| `crates/scene` | Objects, materials, lights, cameras and the `.rel` file |
 | `crates/io` | glTF, GLB, OBJ, STL and PLY |
 | `crates/render` | The path tracer |
 | `crates/engine` | The session: selection, history and every command |

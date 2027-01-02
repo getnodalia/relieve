@@ -8,7 +8,7 @@ use crate::thumbs::Of;
 use crate::widgets as w;
 use egui::{pos2, vec2, Align2, Color32, CornerRadius, Rect, Sense, Ui};
 use nodalia_theme::creator::home::{self, Link, Pick, Rail, Recent, RecentLabels, RecentPick};
-use nodalia_theme::creator::Look;
+use nodalia_theme::creator::{secondary_button, Look};
 use nodalia_theme::for_egui::color;
 
 /// What one can start from: the word for the engine, its name and its icon.
@@ -46,6 +46,17 @@ impl App {
         let mut start = None;
         let mut picked = None;
         let pick = home::view(ui, look, rect, "Relieve", &mark, &rail, |ui| {
+            if self.opened {
+                ui.horizontal(|ui| {
+                    let (icon, _) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::hover());
+                    w::icon(ui, icon, "arrow-left", color(look.palette.text_secondary));
+                    if secondary_button(ui, look, &tr("Back"), true).clicked() {
+                        self.at_home = false;
+                    }
+                    ui.add(egui::Label::new(self.title()).truncate());
+                });
+                ui.add_space(16.0);
+            }
             home::section_heading(ui, look, &tr("Start with"));
             ui.add_space(6.0);
             ui.horizontal_wrapped(|ui| {
@@ -149,7 +160,8 @@ impl App {
 
     fn card(&mut self, ui: &mut Ui, look: &Look, id: &'static str, says: &str, icon: &str) -> bool {
         let p = look.palette;
-        let (rect, r) = ui.allocate_exact_size(vec2(200.0, 160.0), Sense::click());
+        let width = card_width(ui.max_rect().width());
+        let (rect, r) = ui.allocate_exact_size(vec2(width, 160.0), Sense::click());
         r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, says));
         if r.hovered() || r.has_focus() {
             ui.painter().rect_filled(
@@ -158,7 +170,7 @@ impl App {
                 color(p.control_bg_hover),
             );
         }
-        let well = Rect::from_min_size(rect.min, vec2(200.0, 125.0));
+        let well = Rect::from_min_size(rect.min, vec2(width, 125.0));
         let round = CornerRadius::same(12);
         ui.painter()
             .rect_filled(well, round, color(p.surface_raised));
@@ -187,5 +199,25 @@ impl App {
             color(p.text_primary),
         );
         r.clicked()
+    }
+}
+
+// Fit up to four starters across. Measure the page, not the space left on this row.
+fn card_width(page: f32) -> f32 {
+    let columns = ((page + 16.0) / 176.0).floor().clamp(1.0, 4.0);
+    ((page + 16.0) / columns - 16.0).clamp(1.0, 200.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::card_width;
+
+    #[test]
+    fn starters_fit_small_and_large_pages() {
+        for (page, columns) in [(150.0, 1.0), (348.0, 2.0), (528.0, 3.0), (720.0, 4.0)] {
+            let width = card_width(page);
+            assert!(width * columns + (columns - 1.0) * 16.0 <= page);
+            assert!(width <= 200.0);
+        }
     }
 }

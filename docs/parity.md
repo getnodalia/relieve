@@ -32,9 +32,10 @@ programs, 4 an independent reference. No percentages are claimed at this revisio
 | GPU view | functional | the window | 1 | not tried on a physical GPU |
 | Path traced stills, PNG and EXR | functional | `render.image`, `relieve-cli render` | 1 | CPU only |
 | Noise removal | functional | `render.set` (`clean`) | 1 | finished pictures only; on one scene of ours the squared error fell 5 to 7 times against a picture of 2048 paths; not compared with other denoisers |
+| Creator Home and window controls | experimental | Home, menu and title bar | 0 | Desktop checks on Windows and macOS pending |
 | Opening files from the file manager | functional | the window | 1 | tried on Linux only |
 | Looking for updates | experimental | the window | 1 | 0.1.0 is the first release, so no update has been installed yet |
-| `.relieve` files, recovery | functional | `file.*` | 2 | |
+| `.rel` files, recovery | functional | `file.*` | 2 | |
 | glTF and GLB | functional | `file.import`, `file.export` | 4 | 82 downloaded files kept triangles, areas, pictures and texture maps; 1288 written files had no error in the glTF validator (and later one of ours with varnish, sheen and volume); smoke has no place in glTF and is left out |
 | OBJ, STL, PLY | functional | `file.import`, `file.export` | 4 | 1206 downloaded files compared with trimesh and plyfile on the way in and out |
 | Send to Orbe | functional | `file.sendToOrbe` | 1 | a GLB and a note of where it came from in the project’s `assets`; Orbe 0.3.1 imported three of our scenes with the same number of meshes and materials, a pattern of nodes arriving as a picture; never over a model that did not come from Relieve unless told; animation does not exist yet |
@@ -51,6 +52,8 @@ programs, 4 an independent reference. No percentages are claimed at this revisio
 | Import a model from another program, edit and export it | import and export tried with 1289 downloaded models, editing them only by script |
 
 ## Revision history
+
+- 2027-01-02, revision 14. Responsive Home cards, return to scene and Windows caption.
 
 - 2026-12-23, revision 13: models sent straight into a project of Orbe.
 - 2026-12-23, revision 12: shade, light and the detail of finer meshes as pictures.

@@ -41,6 +41,12 @@
     [
       "-1",
       "Software\\Classes\\Applications\\relieve.exe\\SupportedTypes",
+      ".rel",
+      ""
+    ],
+    [
+      "-1",
+      "Software\\Classes\\Applications\\relieve.exe\\SupportedTypes",
       ".relieve",
       ""
     ],

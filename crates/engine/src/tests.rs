@@ -416,11 +416,32 @@ fn unsaved_work_is_not_lost_in_silence() {
     run(
         &mut s,
         "file.open",
-        json!({"path": path("a.relieve"), "discard": true}),
+        json!({"path": path("a.rel"), "discard": true}),
     );
     assert!(*s.scene() == kept);
     s.execute("file.open", &json!({"path": path("none.glb")}))
         .unwrap_err();
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_scene_saved_under_the_older_extension_still_opens() {
+    let dir = std::env::temp_dir().join(format!("relieve-older-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut s = new();
+    let saved = run(&mut s, "file.save", json!({"path": dir.join("a")}));
+    assert_eq!(saved["path"], json!(dir.join("a.rel")));
+    let older = dir.join("b.relieve");
+    std::fs::copy(dir.join("a.rel"), &older).unwrap();
+    let mut other = new();
+    run(
+        &mut other,
+        "file.open",
+        json!({"path": older, "discard": true}),
+    );
+    assert!(*other.scene() == *s.scene());
+    run(&mut other, "file.save", json!({}));
+    assert!(older.exists());
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -839,7 +860,7 @@ fn a_picture_lights_the_world_and_goes_with_the_scene() {
     run(&mut s, "world.set", json!({"kind": "picture"}));
     assert_eq!(s.scene().world.turn, 270.0);
 
-    let saved = dir.join("sky.relieve");
+    let saved = dir.join("sky.rel");
     run(&mut s, "file.save", json!({ "path": saved }));
     let mut other = new();
     run(&mut other, "file.open", json!({ "path": saved }));
@@ -1177,7 +1198,7 @@ fn a_model_goes_to_an_orbe_project_and_again() {
     let game = scratch.join("game");
     std::fs::create_dir_all(&game).unwrap();
     let mut s = Session::new(crate::starting());
-    let saved = scratch.join("models/vase.relieve");
+    let saved = scratch.join("models/vase.rel");
     std::fs::create_dir_all(saved.parent().unwrap()).unwrap();
     s.execute("file.save", &json!({ "path": saved })).unwrap();
     let to = json!({ "project": game, "pictures": 0 });
@@ -1194,7 +1215,7 @@ fn a_model_goes_to_an_orbe_project_and_again() {
     let text = std::fs::read_to_string(&side).unwrap();
     assert!(text.contains("source_app = \"relieve\""), "{text}");
     assert!(
-        text.contains("source = \"../../models/vase.relieve\""),
+        text.contains("source = \"../../models/vase.rel\""),
         "{text}"
     );
     let hash: String = {

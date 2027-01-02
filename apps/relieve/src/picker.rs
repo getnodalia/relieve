@@ -34,7 +34,10 @@ pub fn ask(
     let (tell, answer) = channel();
     let mut d = rfd::FileDialog::new();
     let models = ["glb", "gltf", "obj", "stl", "ply"];
-    let scene = [relieve_scene::EXTENSION];
+    let mut scene = vec![relieve_scene::EXTENSION];
+    if matches!(what, Ask::Open) {
+        scene.extend(relieve_scene::OLDER_EXTENSIONS);
+    }
     d = match what {
         Ask::Open => d
             .add_filter(tr("Scenes and models"), &[&scene[..], &models[..]].concat())

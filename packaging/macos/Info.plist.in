@@ -143,7 +143,7 @@
       <key>UTTypeTagSpecification</key>
       <dict>
         <key>public.filename-extension</key>
-        <array><string>relieve</string></array>
+        <array><string>rel</string><string>relieve</string></array>
         <key>public.mime-type</key>
         <array><string>application/x-relieve</string></array>
       </dict>

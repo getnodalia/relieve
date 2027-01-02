@@ -41,12 +41,13 @@
         <!-- A ProgId icon must be a File: the package icon is installed beside the exe for it. -->
         <File Id="RelieveIconFile" Name="relieve.ico" Source="$(var.IconPath)" />
 
-        <!-- .relieve: Relieve's own scene; Relieve is its default app. The icon is the .ico of the
+        <!-- .rel (and the older .relieve): Relieve's own scene; Relieve is its default app. The icon is the .ico of the
              package: relieve.exe carries no icon resource of its own yet. -->
         <ProgId Id="Relieve.Scene" Description="Relieve Scene" Icon="RelieveIconFile" IconIndex="0">
-          <Extension Id="relieve" ContentType="application/x-relieve">
+          <Extension Id="rel" ContentType="application/x-relieve">
             <Verb Id="open" Command="Open" TargetFile="RelieveExe" Argument="&quot;%1&quot;" />
           </Extension>
+          <Extension Id="relieve" />
         </ProgId>
         <!-- Models it imports: offered under "Open with", never made the default. -->
         <RegistryValue Root="HKMU" Key="Software\Classes\Relieve.Model" Value="3D model" Type="string" />
@@ -61,6 +62,7 @@
         <!-- "Open with" app list and the Run dialog (Win+R "relieve"). -->
         <RegistryValue Root="HKMU" Key="Software\Classes\Applications\relieve.exe" Name="FriendlyAppName" Value="Relieve" Type="string" />
         <RegistryValue Root="HKMU" Key="Software\Classes\Applications\relieve.exe\shell\open\command" Value="&quot;[#RelieveExe]&quot; &quot;%1&quot;" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\relieve.exe\SupportedTypes" Name=".rel" Value="" Type="string" />
         <RegistryValue Root="HKMU" Key="Software\Classes\Applications\relieve.exe\SupportedTypes" Name=".relieve" Value="" Type="string" />
         <RegistryValue Root="HKMU" Key="Software\Classes\Applications\relieve.exe\SupportedTypes" Name=".glb" Value="" Type="string" />
         <RegistryValue Root="HKMU" Key="Software\Classes\Applications\relieve.exe\SupportedTypes" Name=".gltf" Value="" Type="string" />

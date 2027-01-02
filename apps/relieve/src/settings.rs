@@ -226,10 +226,10 @@ mod tests {
             ..Settings::default()
         };
         for i in 0..40 {
-            s.remember(Path::new(&format!("/a/{}.relieve", i % 30)));
+            s.remember(Path::new(&format!("/a/{}.rel", i % 30)));
         }
         assert_eq!(s.recent.len(), RECENT);
-        assert_eq!(s.recent[0], Path::new("/a/9.relieve"));
+        assert_eq!(s.recent[0], Path::new("/a/9.rel"));
         s.save(Some(&dir)).unwrap();
         assert_eq!(Settings::load(Some(&dir)), s);
         std::fs::remove_dir_all(&dir).unwrap();
