@@ -32,6 +32,7 @@ programs, 4 an independent reference. No percentages are claimed at this revisio
 | GPU view | functional | the window | 1 | not tried on a physical GPU |
 | Path traced stills, PNG and EXR | functional | `render.image`, `relieve-cli render` | 1 | CPU only |
 | Noise removal | functional | `render.set` (`clean`) | 1 | finished pictures only; on one scene of ours the squared error fell 5 to 7 times against a picture of 2048 paths; not compared with other denoisers |
+| Preferences | experimental | All six pages, including compact viewports, size cards from 75% to 175% and 15 and 60 minute safety copies | 0 | Desktop verification pending |
 | Creator Home and window controls | experimental | Home, menu and title bar | 0 | Desktop checks on Windows and macOS pending |
 | Opening files from the file manager | functional | the window | 1 | tried on Linux only |
 | Looking for updates | experimental | the window | 1 | 0.1.0 is the first release, so no update has been installed yet |
@@ -68,3 +69,5 @@ programs, 4 an independent reference. No percentages are claimed at this revisio
 - 2026-12-22, revision 3: the texture map is edited by hand.
 - 2026-12-22, revision 2: booleans, seams, and real files compared with other programs.
 - 2026-12-22, revision 1: first matrix.
+
+The rotation increment cards show the angle drawn from a common baseline.

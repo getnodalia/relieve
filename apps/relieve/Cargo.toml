@@ -10,7 +10,7 @@ publish = false
 
 [dependencies]
 nodalia-caption = { git = "https://github.com/getnodalia/nodalia-design", rev = "e862fd8e6151bde3903a45d0f659fd0087652011" }
-nodalia-arco = { git = "https://github.com/getnodalia/nodalia-design", rev = "48b31a2c56e357e1d02616ac48fe7f03220eba20", features = ["color-emoji"] }
+nodalia-arco = { git = "https://github.com/getnodalia/nodalia-design", rev = "ed224f04bd3eabfc3a04abb9c817df4b5d9c450c", features = ["color-emoji"] }
 image = { workspace = true }
 glam.workspace = true
 getrandom = "0.3"
@@ -26,7 +26,7 @@ eframe = { version = "0.37", default-features = false, features = ["default_font
 egui = "0.37"
 rfd = "0.17"
 sys-locale = "0.3"
-nodalia-theme = { git = "https://github.com/getnodalia/nodalia-design", rev = "a147495", features = ["egui", "creator", "engineering"] }
+nodalia-theme = { git = "https://github.com/getnodalia/nodalia-design", rev = "ed224f04bd3eabfc3a04abb9c817df4b5d9c450c", features = ["egui", "creator", "engineering"] }
 nodalia-app-icon = { git = "https://github.com/getnodalia/nodalia-design", rev = "39bd314b7a2cb09b6634251e7f200e9ddbad7ec3", features = ["egui"] }
 nodalia-splash = { git = "https://github.com/getnodalia/nodalia-design", rev = "d8b2920", features = ["boot", "jpeg"] }
 nodalia-open = { git = "https://github.com/getnodalia/nodalia-design", rev = "d8b2920" }
