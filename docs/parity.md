@@ -69,3 +69,5 @@ programs, 4 an independent reference. No percentages are claimed at this revisio
 - 2026-12-22, revision 3: the texture map is edited by hand.
 - 2026-12-22, revision 2: booleans, seams, and real files compared with other programs.
 - 2026-12-22, revision 1: first matrix.
+
+The rotation increment cards show the angle drawn from a common baseline.
