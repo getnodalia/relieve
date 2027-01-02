@@ -15,10 +15,10 @@ Every asset in this repository, with its author, source and licence. Code is `MI
 
 No other asset files are committed. Interface icons, colours and the window controls are drawn by
 `nodalia-theme`, from [nodalia-design](https://github.com/getnodalia/nodalia-design) (MIT). The
-sample scenes and their materials are made by the program itself. Interface text is IBM Plex, inside
+sample scenes and their materials are made by the program itself. Interface text uses Arco Técnica and Arco Mono from
 `nodalia-theme` (SIL Open Font License 1.1).
 
-## Nodalia Arco 1.250
+## Nodalia Arco and Arco Mono 1.320
 
 Interface typefaces by The Nodalia Project Authors. [Foundation](https://github.com/getnodalia/foundation/tree/230b07dc968cd1d6dcfa50edc93f8310b3ea815a/fonts) supplies the static UI and monospace fonts under SIL OFL 1.1. Include the following licence with redistributed application assets.
 

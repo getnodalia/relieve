@@ -70,6 +70,7 @@ impl App {
                 _ => vec2(about::measures::WIDTH.min(room.x), 0.0),
             };
             ui.set_width(size.x);
+            let top = ui.cursor().top();
             let shut = about::heading(ui, look, &title, id.with("close")).closed;
             ui.add_space(8.0);
             let mut show = |ui: &mut Ui| match &dialog {
@@ -81,18 +82,30 @@ impl App {
                 Dialog::Render => self.render_window(ui, look),
                 Dialog::Bake => self.baking_page(ui, look),
             };
+            let header = ui.cursor().top() - top;
             if size.y > 0.0 {
-                let left = vec2(size.x, (size.y - 40.0).max(1.0));
+                let left = vec2(size.x, (size.y - header).max(1.0));
                 let (rect, _) = ui.allocate_exact_size(left, Sense::hover());
                 let how = egui::UiBuilder::new()
                     .max_rect(rect)
                     .layout(egui::Layout::top_down(egui::Align::Min));
                 let mut body = ui.new_child(how);
-                body.shrink_clip_rect(rect.expand(10.0));
-                show(&mut body);
+                body.shrink_clip_rect(rect);
+                if matches!(dialog, Dialog::Preferences) && (left.y < 240.0 || left.x < 560.0) {
+                    egui::ScrollArea::both()
+                        .id_salt("short-preferences")
+                        .auto_shrink([false, false])
+                        .show(&mut body, |ui| {
+                            ui.set_width(left.x.max(560.0));
+                            ui.set_height(left.y.max(240.0));
+                            show(ui);
+                        });
+                } else {
+                    show(&mut body);
+                }
             } else {
                 egui::ScrollArea::vertical()
-                    .max_height((room.y - 40.0).max(1.0))
+                    .max_height((room.y - header).max(1.0))
                     .show(ui, show);
             }
             shut
@@ -433,7 +446,7 @@ fn preference_pages_keep_the_same_frame() {
     let kind = std::mem::discriminant(&Dialog::Preferences);
     let id = egui::Id::unique(("relieve dialog", kind));
     let small = egui::vec2(860.0, 540.0);
-    for size in [small, egui::vec2(1440.0, 900.0)] {
+    for size in [egui::vec2(520.0, 320.0), small, egui::vec2(1440.0, 900.0)] {
         let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
         let mut initial = None;
         for page in ["look", "files", "around", "view", "steps", "render", "look"] {
