@@ -2631,7 +2631,7 @@ dependencies = [
  "bytemuck",
  "glam",
  "image",
- "pollster 0.4.0",
+ "pollster 1.0.3",
  "relieve-engine",
  "relieve-mesh",
  "relieve-render",
