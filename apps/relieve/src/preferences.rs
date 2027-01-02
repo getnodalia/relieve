@@ -138,7 +138,7 @@ fn looks(ui: &mut Ui, cx: &Cx, s: &mut Settings) {
         if let Some(i) = cx.choice(ui, &tr("Language"), "", &names, now) {
             codes[i].clone_into(&mut s.language);
         }
-        let sizes = [0.9, 1.0, 1.1, 1.25, 1.5];
+        let sizes = [0.75, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75];
         let names = sizes.map(|z| format!("{:.0} %", z * 100.0));
         let drawn = sizes.map(shared::interface_size);
         let cards: Vec<Card> = names
@@ -218,7 +218,7 @@ fn files(ui: &mut Ui, cx: &Cx, look: &Look, s: &mut Settings) {
         }
     });
     cx.section(ui, &tr("Safety"), |ui| {
-        let all = [0, 1, 5, 10, 30];
+        let all = [0, 1, 5, 10, 15, 30, 60];
         let names = all.map(|m| match m {
             0 => tr("Never"),
             m => format!("{m} min"),

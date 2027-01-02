@@ -213,6 +213,10 @@ mod tests {
         for t in ["", "[]", "{\"theme\":7}", "\u{0}"] {
             assert_eq!(Settings::parse(t), Settings::default());
         }
+        let compact = Settings::parse(r#"{"zoom":0.75,"autosave":15}"#);
+        assert_eq!((compact.zoom, compact.autosave), (0.75, 15));
+        let large = Settings::parse(r#"{"zoom":1.75,"autosave":60}"#);
+        assert_eq!((large.zoom, large.autosave), (1.75, 60));
         let s = Settings::parse("{\"zoom\":1e30,\"focal\":-4,\"theme\":\"dark\",\"more\":1}");
         assert_eq!((s.zoom, s.focal, s.theme), (2.0, 10.0, Theme::Dark));
     }
