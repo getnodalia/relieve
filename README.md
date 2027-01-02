@@ -31,6 +31,8 @@
 engines of its own. Its interface follows the Nodalia Design Language, in English and Spanish, with
 no account and no cloud. It is at an early stage: see [what is missing](#not-yet).
 
+[**Relieve 0.3.0**](docs/release-notes/v0.3.0.md) · Return to the current scene from Home with Back. The starter cards adapt to the width of the window.
+
 ## What it does
 
 - **Modelling.** Ten primitives, edit mode with vertex, edge and face selection, extrude, inset,

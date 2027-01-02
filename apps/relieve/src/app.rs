@@ -1090,7 +1090,7 @@ impl App {
         let safe = !self.session.is_unsaved();
         self.updates.show(&ctx, safe);
         self.messages(ui, &look, full);
-        if self.own_frame() {
+        if self.own_frame() || nodalia_caption::WANTED {
             chrome::resize_edges(ui, full);
         }
         // A value counts once it is let go.
@@ -1185,7 +1185,10 @@ impl App {
         }
         let mut room = bar.shrink2(vec2(GAP, 0.0));
         room.min.x += chrome::leading_inset();
-        if own {
+        if nodalia_caption::WANTED {
+            room.max.x -= nodalia_caption::WIDTH;
+            chrome::caption(ui, bar);
+        } else if own {
             chrome::controls(ui, bar, &p, mode);
             match chrome::side() {
                 nodalia_theme::titlebar::Side::Left => room.min.x += chrome::CONTROLS_WIDTH + GAP,
@@ -1660,7 +1663,9 @@ fn drag(ui: &Ui, gap: Rect, name: &str, cursor: egui::CursorIcon) -> egui::Vec2 
 }
 
 impl eframe::App for App {
-    fn ui(&mut self, ui: &mut Ui, _: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
+        let row = egui::Rangef::new(0.0, BAR);
+        frame.set_traffic_lights_position(ui.ctx(), row, 14.0);
         self.show(ui);
     }
 

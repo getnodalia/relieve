@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The window frame when Relieve draws its own (Linux, unless the person picked the system's):
-//! the empty part of the top bar moves the window, a double click maximizes it, the edges
-//! resize it, and the NDL controls sit on the right. Windows keeps its native frame. macOS keeps
-//! its native traffic lights, but inside the window: the content runs under a transparent title
-//! bar, the top bar leaves room for the lights on its left, and its empty part moves the window.
+//! Platform window controls live in the header. macOS draws its own traffic lights over
+//! a transparent title bar. Windows uses the shared caption with Snap Layouts. Linux can
+//! use either the desktop frame or Nodalia buttons.
 
 use egui::{pos2, CursorIcon, PointerButton, Rect, ResizeDirection, Sense, Ui, ViewportCommand};
 use nodalia_theme::titlebar::{Placement, Side};
@@ -31,7 +29,7 @@ pub fn frame(viewport: egui::ViewportBuilder, ndl_controls: bool) -> egui::Viewp
             .with_title_shown(false)
             .with_titlebar_buttons_shown(true)
     } else {
-        viewport.with_decorations(!ndl_controls)
+        viewport.with_decorations(!(ndl_controls || nodalia_caption::WANTED))
     }
 }
 
@@ -47,7 +45,7 @@ pub fn leading_inset() -> f32 {
 /// Whether Relieve moves the window from the top bar itself (it draws the frame, or the native
 /// title bar is hidden behind the content).
 pub fn drags_window(ndl_controls: bool) -> bool {
-    ndl_controls || INSET_TITLE_BAR
+    ndl_controls || INSET_TITLE_BAR || nodalia_caption::WANTED
 }
 
 /// Width the controls take at the right of the bar, margin included.
@@ -77,6 +75,19 @@ pub fn drag_area(ui: &Ui, rect: Rect) {
 /// right unless the desktop's button layout puts them at the left).
 pub fn side() -> Side {
     nodalia_theme::titlebar::system_side()
+}
+
+/// Keep Windows close requests on the same path as Alt+F4.
+pub fn caption(ui: &Ui, row: Rect) {
+    let labels = nodalia_caption::Labels {
+        minimize: &tr("Minimize"),
+        maximize: &tr("Maximize"),
+        restore: &tr("Restore"),
+        close: &tr("Close"),
+    };
+    if let Some(command) = nodalia_caption::show(ui, row, labels) {
+        ui.ctx().send_viewport_cmd(command);
+    }
 }
 
 /// Draw the NDL window controls at the desktop's side of `row` and act on them.
