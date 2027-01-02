@@ -197,6 +197,17 @@ mod tests {
             app.at_home = true;
             app.home_pick(Pick::Sheet(1));
             assert_eq!(app.session.scene().objects.len(), 3);
+            for (index, (id, _)) in SAMPLES.into_iter().enumerate() {
+                app.start("ui.home");
+                assert!(app.at_home);
+                app.home_pick(Pick::Work {
+                    shelf: TEMPLATES,
+                    index,
+                });
+                assert!(!app.at_home);
+                let expected = relieve_engine::sample(id).map(|s| s.objects.len());
+                assert_eq!(Some(app.session.scene().objects.len()), expected);
+            }
             app.settings.recent.push("sculpture.rel".into());
             app.home_pick(Pick::Menu {
                 shelf: TEMPLATES,
