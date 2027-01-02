@@ -1732,8 +1732,8 @@ dependencies = [
 
 [[package]]
 name = "nodalia-arco"
-version = "1.250.0"
-source = "git+https://github.com/getnodalia/nodalia-design?rev=48b31a2c56e357e1d02616ac48fe7f03220eba20#48b31a2c56e357e1d02616ac48fe7f03220eba20"
+version = "1.320.0"
+source = "git+https://github.com/getnodalia/nodalia-design?rev=ed224f04bd3eabfc3a04abb9c817df4b5d9c450c#ed224f04bd3eabfc3a04abb9c817df4b5d9c450c"
 dependencies = [
  "epaint",
 ]
@@ -1780,9 +1780,10 @@ dependencies = [
 [[package]]
 name = "nodalia-theme"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/getnodalia/nodalia-design?rev=a147495#a147495efec47bbbcaf91ff03cf00efe2176cf86"
+source = "git+https://github.com/getnodalia/nodalia-design?rev=ed224f04bd3eabfc3a04abb9c817df4b5d9c450c#ed224f04bd3eabfc3a04abb9c817df4b5d9c450c"
 dependencies = [
  "egui",
+ "nodalia-arco",
 ]
 
 [[package]]
@@ -2532,7 +2533,7 @@ dependencies = [
 
 [[package]]
 name = "relieve"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "eframe",
  "egui",
@@ -2561,7 +2562,7 @@ dependencies = [
 
 [[package]]
 name = "relieve-cli"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "relieve-engine",
  "relieve-scene",
@@ -2570,7 +2571,7 @@ dependencies = [
 
 [[package]]
 name = "relieve-engine"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "glam",
  "relieve-io",
@@ -2584,7 +2585,7 @@ dependencies = [
 
 [[package]]
 name = "relieve-io"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "glam",
  "image",
@@ -2595,7 +2596,7 @@ dependencies = [
 
 [[package]]
 name = "relieve-mesh"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "glam",
  "rayon",
@@ -2604,7 +2605,7 @@ dependencies = [
 
 [[package]]
 name = "relieve-render"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "glam",
  "image",
@@ -2615,7 +2616,7 @@ dependencies = [
 
 [[package]]
 name = "relieve-scene"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "glam",
  "image",
@@ -2626,7 +2627,7 @@ dependencies = [
 
 [[package]]
 name = "relieve-viewport"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "bytemuck",
  "glam",
@@ -4189,7 +4190,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 
 [[package]]
 name = "xtask"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "serde_json",
 ]

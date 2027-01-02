@@ -1,223 +1,226 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The first page: something to start from and what was open before.
+//! Scene presets and a tray of recent files and sample scenes on Creator Home.
 
 use crate::app::{After, App};
-use crate::i18n::tr;
+use crate::i18n::{is_spanish, tr};
 use crate::theme;
 use crate::thumbs::Of;
-use crate::widgets as w;
-use egui::{pos2, vec2, Align2, Color32, CornerRadius, Rect, Sense, Ui};
-use nodalia_theme::creator::home::{self, Link, Pick, Rail, Recent, RecentLabels, RecentPick};
-use nodalia_theme::creator::{secondary_button, Look};
-use nodalia_theme::for_egui::color;
+use egui::{vec2, Rect, Ui};
+use nodalia_theme::creator::Look;
+use nodalia_theme::creator_start::{self as start, Pick, Sheet, Work};
+use nodalia_theme::shell::{Colors, Style};
+use nodalia_theme::Accent;
+use relieve_engine::SAMPLES;
 
-/// What one can start from: the word for the engine, its name and its icon.
-const STARTS: [(&str, &str, &str); 4] = [
-    ("cube", "Cube", "cube"),
-    ("empty", "Empty scene", "axis"),
-    ("study", "Study in stone", "sphere"),
-    ("vases", "Three vases", "cylinder"),
-];
+const RECENT: usize = 0;
+const TEMPLATES: usize = 1;
 
 impl App {
+    /// Put the scene chosen in Preferences first, just like File > New.
+    fn starters(&self) -> [(&'static str, String, String); 2] {
+        let cube = ("cube", tr("Cube"), tr("Light and camera"));
+        let empty = ("empty", tr("Empty scene"), tr("No objects"));
+        if self.fresh() == "empty" {
+            [empty, cube]
+        } else {
+            [cube, empty]
+        }
+    }
+
     pub fn home(&mut self, ui: &mut Ui, look: &Look, rect: Rect) {
-        let (new, open, name) = (tr("New"), tr("Open…"), tr("Home"));
-        let (site, code) = (tr("Website"), tr("Source code"));
-        let links = [
-            Link {
-                icon: "globe",
-                label: &site,
-                url: crate::dialogs::WEBSITE,
+        let words = start::words(if is_spanish() { "es" } else { "en" });
+        let starters = self.starters();
+        let sheets = starters.each_ref().map(|(_, name, detail)| Sheet {
+            name,
+            detail,
+            size: (16, 10),
+        });
+        let remove = tr("Remove from recent files");
+        let clear = tr("Clear recent files");
+        let menu = [remove.as_str(), clear.as_str()];
+        let files = &self.settings.recent;
+        let recent: Vec<_> = files
+            .iter()
+            .map(|path| Work {
+                title: path
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or_default(),
+                path: path.to_str().unwrap_or_default(),
+                thumb: self
+                    .thumbs
+                    .get(ui.ctx(), &Of::File(path.clone()))
+                    .map(|t| (t.id(), t.size_vec2())),
+                size: Some(vec2(480.0, 300.0)),
+                menu: &menu,
+                ..Work::default()
+            })
+            .collect();
+
+        let names = SAMPLES.map(|(_, name)| tr(name));
+        let templates: Vec<_> = SAMPLES
+            .iter()
+            .zip(&names)
+            .map(|(&(id, _), name)| Work {
+                title: name,
+                thumb: if self.home_start.shelf == TEMPLATES {
+                    self.thumbs
+                        .get(ui.ctx(), &Of::Sample(id))
+                        .map(|t| (t.id(), t.size_vec2()))
+                } else {
+                    None
+                },
+                size: Some(vec2(480.0, 300.0)),
+                ..Work::default()
+            })
+            .collect();
+        let shelves = [
+            start::Shelf {
+                title: &tr("Recent files"),
+                works: &recent,
+                empty: &tr("Drop a scene or a model anywhere to open it."),
             },
-            Link {
-                icon: "info",
-                label: &code,
-                url: crate::dialogs::SOURCE,
+            start::Shelf {
+                title: words.templates,
+                works: &templates,
+                empty: "",
             },
         ];
-        let rail = Rail {
-            new_file: &new,
-            open: &open,
-            home: &name,
-            learn: None,
-            links: &links,
+        let page = start::Home {
+            words,
+            kind: start::Kind::Design,
+            sheets: &sheets,
+            custom: false,
+            shelves: &shelves,
+            extras: &[],
         };
-        let mark = crate::app::draw_logo;
-        let mut start = None;
-        let mut picked = None;
-        let pick = home::view(ui, look, rect, "Relieve", &mark, &rail, |ui| {
-            if self.opened {
-                ui.horizontal(|ui| {
-                    let (icon, _) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::hover());
-                    w::icon(ui, icon, "arrow-left", color(look.palette.text_secondary));
-                    if secondary_button(ui, look, &tr("Back"), true).clicked() {
-                        self.at_home = false;
-                    }
-                    ui.add(egui::Label::new(self.title()).truncate());
-                });
-                ui.add_space(16.0);
-            }
-            home::section_heading(ui, look, &tr("Start with"));
-            ui.add_space(6.0);
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = vec2(16.0, 16.0);
-                for (id, says, icon) in STARTS {
-                    if self.card(ui, look, id, &tr(says), icon) {
-                        start = Some(id);
-                    }
-                }
-            });
-            ui.add_space(22.0);
-            picked = self.recent_files(ui, look);
-        });
-        if let Some(id) = start {
-            self.guard(After::New(id));
+
+        // Relieve supplies its own bronze palette. The shared neutral shell supplies surfaces.
+        let p = look.palette;
+        let accent = Accent::Nodalia;
+        let mut colors = Colors::new(theme::is_dark(p), accent);
+        colors.bg = p.surface_window;
+        colors.accent = p.accent_default;
+        colors.on_accent = p.text_on_accent;
+        let style = Style::new(colors)
+            .strong_family(look.strong.clone())
+            .medium_family(look.medium.clone());
+        if let Some(pick) = start::view(ui, &style, accent, rect, &page, &mut self.home_start) {
+            self.home_pick(pick);
         }
-        match picked {
-            Some(RecentPick::Open(i)) => {
-                if let Some(p) = self.settings.recent.get(i).cloned() {
-                    self.guard(After::Open(p));
+    }
+
+    fn home_pick(&mut self, pick: Pick) {
+        match pick {
+            Pick::Sheet(index) => {
+                if let Some(&(id, _, _)) = self.starters().get(index) {
+                    self.guard(After::New(id));
                 }
             }
-            Some(RecentPick::Remove(i)) if i < self.settings.recent.len() => {
-                self.settings.recent.remove(i);
+            Pick::Open => self.start("file.open"),
+            Pick::Work {
+                shelf: TEMPLATES,
+                index,
+            } => {
+                if let Some(&(id, _)) = SAMPLES.get(index) {
+                    self.guard(After::New(id));
+                }
+            }
+            Pick::Work {
+                shelf: RECENT,
+                index,
+            } => {
+                if let Some(path) = self.settings.recent.get(index).cloned() {
+                    self.guard(After::Open(path));
+                }
+            }
+            Pick::Menu {
+                shelf: RECENT,
+                index,
+                item: 0,
+            } if index < self.settings.recent.len() => {
+                self.settings.recent.remove(index);
                 self.save_settings();
             }
-            Some(RecentPick::Clear) => {
+            Pick::Menu {
+                shelf: RECENT,
+                item: 1,
+                ..
+            } => {
                 self.settings.recent.clear();
                 self.save_settings();
             }
-            Some(RecentPick::OpenDialog) => self.start("file.open"),
-            _ => {}
-        }
-        match pick {
-            Some(Pick::NewFile) => self.guard(After::New(self.fresh())),
-            Some(Pick::Open) => self.start("file.open"),
-            // Back to what was being done.
-            Some(Pick::Home) if self.opened => self.at_home = false,
-            Some(Pick::Link(i)) => {
-                if let Some(l) = links.get(i) {
-                    ui.ctx().open_url(egui::OpenUrl::new_tab(l.url));
-                }
-            }
             _ => {}
         }
     }
-
-    fn recent_files(&mut self, ui: &mut Ui, look: &Look) -> Option<RecentPick> {
-        let words = [
-            "Recent files",
-            "Grid",
-            "List",
-            "Remove from recent files",
-            "Clear recent files",
-            "On this computer",
-            "Drop a scene or a model anywhere to open it.",
-        ]
-        .map(tr);
-        let labels = RecentLabels {
-            heading: &words[0],
-            grid: &words[1],
-            list: &words[2],
-            remove: &words[3],
-            clear: &words[4],
-            no_folder: &words[5],
-            drop: &words[6],
-            drop_icon: "cube",
-        };
-        let files = self.settings.recent.clone();
-        let names: Vec<[String; 3]> = files
-            .iter()
-            .map(|p| {
-                let part = |s: Option<&std::ffi::OsStr>| {
-                    s.map(|s| s.to_string_lossy().into_owned())
-                        .unwrap_or_default()
-                };
-                let folder = part(p.parent().and_then(|d| d.file_name()));
-                [part(p.file_stem()), folder, p.display().to_string()]
-            })
-            .collect();
-        let list: Vec<Recent> = files
-            .iter()
-            .zip(&names)
-            .map(|(p, n)| Recent {
-                name: &n[0],
-                folder: &n[1],
-                path: &n[2],
-                thumb: self
-                    .thumbs
-                    .get(ui.ctx(), &Of::File(p.clone()))
-                    .map(|t| (t.id(), t.size_vec2())),
-            })
-            .collect();
-        let was = self.settings.recent_grid;
-        let picked = home::recents(ui, look, &labels, &list, &mut self.settings.recent_grid);
-        if was != self.settings.recent_grid {
-            self.save_settings();
-        }
-        picked
-    }
-
-    fn card(&mut self, ui: &mut Ui, look: &Look, id: &'static str, says: &str, icon: &str) -> bool {
-        let p = look.palette;
-        let width = card_width(ui.max_rect().width());
-        let (rect, r) = ui.allocate_exact_size(vec2(width, 160.0), Sense::click());
-        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, says));
-        if r.hovered() || r.has_focus() {
-            ui.painter().rect_filled(
-                rect.expand(6.0),
-                CornerRadius::same(16),
-                color(p.control_bg_hover),
-            );
-        }
-        let well = Rect::from_min_size(rect.min, vec2(width, 125.0));
-        let round = CornerRadius::same(12);
-        ui.painter()
-            .rect_filled(well, round, color(p.surface_raised));
-        let pictured = relieve_engine::SAMPLES.iter().any(|s| s.0 == id);
-        let shown = pictured
-            .then(|| self.thumbs.get(ui.ctx(), &Of::Sample(id)).map(|t| t.id()))
-            .flatten();
-        match shown {
-            Some(t) => {
-                let full = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
-                ui.painter().add(
-                    egui::epaint::RectShape::filled(well, round, Color32::WHITE)
-                        .with_texture(t, full),
-                );
-            }
-            None => {
-                let at = Rect::from_center_size(well.center(), vec2(40.0, 40.0));
-                w::icon(ui, at, icon, color(p.text_tertiary));
-            }
-        }
-        ui.painter().text(
-            pos2(rect.left() + 2.0, well.bottom() + 19.0),
-            Align2::LEFT_CENTER,
-            says,
-            theme::medium(13.5),
-            color(p.text_primary),
-        );
-        r.clicked()
-    }
-}
-
-// Fit up to four starters across. Measure the page, not the space left on this row.
-fn card_width(page: f32) -> f32 {
-    let columns = ((page + 16.0) / 176.0).floor().clamp(1.0, 4.0);
-    ((page + 16.0) / columns - 16.0).clamp(1.0, 200.0)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::card_width;
+    use super::*;
+    use crate::app::Start;
+    use crate::settings::{Settings, Theme};
 
     #[test]
-    fn starters_fit_small_and_large_pages() {
-        for (page, columns) in [(150.0, 1.0), (348.0, 2.0), (528.0, 3.0), (720.0, 4.0)] {
-            let width = card_width(page);
-            assert!(width * columns + (columns - 1.0) * 16.0 <= page);
-            assert!(width <= 200.0);
+    fn creator_home_opens_the_selected_scene_and_keeps_templates_separate() {
+        for theme in [Theme::Light, Theme::Dark] {
+            let ctx = egui::Context::default();
+            let settings = Settings {
+                theme,
+                updates: false,
+                start_empty: true,
+                ..Default::default()
+            };
+            let mut app = App::new(&ctx, settings, None, Start::default());
+            assert_eq!(app.home_start.shelf, TEMPLATES);
+            for size in [vec2(860.0, 540.0), vec2(1440.0, 900.0)] {
+                let input = egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, size)),
+                    ..Default::default()
+                };
+                let mut out = ctx.run_ui(input, |ui| app.show(ui));
+                out.textures_delta.clear();
+                let visible = |pick| app.home_start.spots().iter().any(|(p, _)| *p == pick);
+                assert!(visible(Pick::Open));
+                assert!(visible(Pick::Sheet(0)));
+                assert!(visible(Pick::Sheet(1)));
+                for index in 0..SAMPLES.len() {
+                    assert!(visible(Pick::Work {
+                        shelf: TEMPLATES,
+                        index,
+                    }));
+                }
+            }
+            app.home_pick(Pick::Sheet(0));
+            assert!(!app.at_home && app.opened);
+            assert!(app.session.scene().objects.is_empty());
+            app.at_home = true;
+            app.home_pick(Pick::Sheet(1));
+            assert_eq!(app.session.scene().objects.len(), 3);
+            for (index, (id, _)) in SAMPLES.into_iter().enumerate() {
+                app.start("ui.home");
+                assert!(app.at_home);
+                app.home_pick(Pick::Work {
+                    shelf: TEMPLATES,
+                    index,
+                });
+                assert!(!app.at_home);
+                let expected = relieve_engine::sample(id).map(|s| s.objects.len());
+                assert_eq!(Some(app.session.scene().objects.len()), expected);
+            }
+            app.settings.recent.push("sculpture.rel".into());
+            app.home_pick(Pick::Menu {
+                shelf: TEMPLATES,
+                index: 0,
+                item: 1,
+            });
+            assert_eq!(app.settings.recent.len(), 1);
+            app.home_pick(Pick::Menu {
+                shelf: RECENT,
+                index: 0,
+                item: 0,
+            });
+            assert!(app.settings.recent.is_empty());
         }
     }
 }
